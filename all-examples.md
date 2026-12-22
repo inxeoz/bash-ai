@@ -1,75 +1,172 @@
-# bash-ai test examples
+# bash-ai use cases
 
-Use this file to test bash-ai by yourself. Each example gives the action and the expected result.
+Each section starts with a **need** a developer has. Then it shows the **way to work** with bash-ai and the expected result.
 
-Run all examples from the repository root:
+bash-ai never runs a command for you. You read the suggestion and press `Enter` when you are ready.
+
+## Start here
 
 ```bash
 cd /home/inxeoz/Work/2026-12-21-inxeoz-bash-ai
-```
-
-## 1. Automated checks
-
-### 1.1 Offline example runner (recommended)
-
-```bash
-./run-examples.sh
-```
-
-Expected: `12 passed, 0 failed`. This script sets up the mock harness itself and makes no API calls.
-
-### 1.2 Test suite
-
-```bash
-./run-tests-bash.sh
-```
-
-Expected: `279` or more tests pass, `0` fail.
-
-### 1.3 Syntax check
-
-```bash
-for f in bash-ai.plugin.bash lib-bash/*.bash lib-bash/providers/*.bash; do
-    bash -n "$f" || echo "SYNTAX FAIL: $f"
-done
-echo SYNTAX_OK
-```
-
-Expected: `SYNTAX_OK` and no `SYNTAX FAIL` lines.
-
-### 1.4 Plugin load and status
-
-```bash
-bash -ic 'source ./bash-ai.plugin.bash; bash-ai --status'
-```
-
-Expected lines include `provider`, `api_key`, `brief`, `hints: errors`, `teach depth: 1`, and `local docs: 1`.
-
-### 1.5 Key bindings
-
-In your interactive terminal:
-
-```bash
 source ./bash-ai.plugin.bash
-echo "$BASH_AI_COACH_KEY $BASH_AI_DEPTH_KEY"
+bash-ai --status
+```
+
+Expected: your provider, `api_key: ***set`, `hints: errors`, `teach depth: 1`, `local docs: 1`.
+
+Default keys (they work with ble.sh): `Ctrl-G` generate, `Ctrl-F` teach mode, `Alt-o` coach, `Alt-e` explain, `Alt-n` depth.
+
+---
+
+## 1. Need: I know what I want, but not the exact command
+
+**Way to work:** type the request and press `Ctrl-G`. bash-ai replaces the line with one command. It does not run it.
+
+```bash
+$ show top 5 largest files here     # press Ctrl-G
+$ find . -type f -printf '%s %p\n' | sort -nr | head -5
+```
+
+From a script or another command, use `,,` (after `alias ,,='bash-ai '`) or `bash-ai "request"`. The command is staged; press `Ctrl-G` on an empty prompt to insert it.
+
+**Expected:** one command on the line, ready for you to edit and run with `Enter`.
+
+---
+
+## 2. Need: I want to understand the command I already typed before I run it
+
+**Way to work:** type the command and press `Alt-o` (coaching). Or run `bash-ai coach "command"`.
+
+```bash
+$ rm -rf ./build                    # press Alt-o
+bash-ai: `rm -rf ./build` removes the ./build directory and its contents.
+        The -r flag recurses and -f ignores missing files.
+        Risk: high - check the path before you run it.
+```
+
+**Expected:** at most three plain lines. The prompt line stays unchanged. Destructive commands get a risk label.
+
+Coaching reads the line as a **command**. For an English question, use section 4.
+
+---
+
+## 3. Need: I need more depth on a command (flags, caveats, manual references)
+
+**Way to work:** type the command and press `Alt-e` (explain). Press `Alt-n` to cycle depth before you ask again:
+
+| Depth | What you get |
+| --- | --- |
+| `1` | Short hint and the exact command (256 tokens) |
+| `2` | Flag breakdown and one caveat (1024 tokens) |
+| `3` | Full example and local `man` references (4096 tokens) |
+
+Direct form: `BASH_AI_TEACH_LEVEL=2 bash-ai explain "tar -xzf archive.tar.gz"`.
+
+**Expected:** an explanation framed by separators, at the depth you chose. `bash-ai --status` shows the current depth. `Alt-d` still deletes a word.
+
+---
+
+## 4. Need: I have a question, not a command
+
+**Way to work:** type the question and press `Ctrl-F` (teach mode). Or run `bash-ai-answer "question"`.
+
+```bash
+$ what is ls                        # press Ctrl-F
+```
+
+**Expected:** an explanation with fenced code examples. Answers use local docs first (section 7), then web search when needed. Depth levels 1, 2, 3 apply here too (`Alt-n`). Follow-up questions keep the last six turns (`BASH_AI_CONVERSATION_TURNS=6`); run `bash-ai-reset` to clear them.
+
+If you press `Alt-o` on `what is ls`, coaching will read `what` as a program name. That is why `Ctrl-F` is for questions.
+
+---
+
+## 5. Need: A command failed and I want to know why and what to run next
+
+**Way to work:** just run your command. When it fails, `BASH_AI_HINTS=errors` (default) prints a short debrief and stages a fix through the pending queue.
+
+```bash
+$ ls /no-such-path-xyz
+bash-ai: Cause: no such file or directory
+bash-ai: fix staged - press Ctrl-G on an empty line to insert
+$                                   # press Ctrl-G -> fix appears; read before Enter
+```
+
+To expand the debrief or include an error message, paste the error text on the prompt line and press `Alt-e`. To ask again after any command, run `bash-ai debrief`.
+
+**Expected:** a short cause and, when a safe fix exists, a staged command. Nothing runs by itself. bash-ai masks `Bearer ...`, `gsk-...`, `sk-...`, and `KEY=value` before calling the provider.
+
+Notes:
+- bash-ai cannot capture stdout or stderr of a command you type directly without intercepting `Enter`. Paste the error on the prompt line to include it.
+- An identical failed command does not repeat the debrief.
+- Automatic debrief stays silent when the provider times out (`BASH_AI_DEBRIEF_TIMEOUT=5`) or fails. Use `Alt-e` or `bash-ai debrief` to retry.
+- Set `BASH_AI_HINTS=off` to disable automatic debriefs. Manual `Alt-e` and `bash-ai debrief` still work.
+
+---
+
+## 6. Need: I keep explaining the same project facts
+
+**Way to work:** keep an editable session brief. Add notes when you learn something about the project or your preferences.
+
+```bash
+bash-ai note "this project uses bash and perl; jq is optional"
+bash-ai note "prefer rg over grep"
+bash-ai brief
+bash-ai forget
+```
+
+**Expected:** `bash-ai brief` shows `- this project uses bash and perl; jq is optional` and `- prefer rg over grep`. The file is `${XDG_CONFIG_HOME:-$HOME/.config}/bash-ai/brief.md`; you can edit it directly. bash-ai adds it to every request, capped at 1 KB and redacted. It does not log your commands or infer personal facts.
+
+---
+
+## 7. Need: I want answers from my installed tools, not generic web text
+
+**Way to work:** keep `BASH_AI_LOCAL_DOCS=1` (default). bash-ai reads `--help` first, then `man`, then `README.md`, `Makefile`, and `package.json` from the current directory. Total context is capped at 4 KB and cached in shell memory for the session.
+
+Compare the two modes:
+
+```bash
+BASH_AI_LOCAL_DOCS=1 bash-ai explain "find . -type f"
+BASH_AI_LOCAL_DOCS=0 bash-ai explain "find . -type f"
+```
+
+**Expected:** with `1`, the model sees `find --help` and project files; with `0`, it does not. Web search still runs in teach mode when local docs are missing.
+
+---
+
+## 8. Need: I work with ble.sh and need keys that actually bind
+
+**Way to work:** use the defaults `Ctrl-G`, `Ctrl-F`, `Alt-o`, `Alt-e`, `Alt-n`. Check them after sourcing:
+
+```bash
 declare -p | grep -o "EDIT_COMMAND '_bash_ai_[a-z_]*'" | sort -u
 ```
 
-Expected: `\eo \en` and all five widgets:
+**Expected:** `_bash_ai_answer`, `_bash_ai_coach`, `_bash_ai_explain`, `_bash_ai_teach_depth_cycle`, `_bash_ai_trigger`.
 
+If a key fails to bind, bash-ai prints `bash-ai: Warning: key binding for ... failed`. Set another `BASH_AI_*_KEY` before sourcing. Do not use `bind -x | grep` with ble.sh; its `bind -x` needs a key argument.
+
+---
+
+## 9. Need: I want to verify the helper works after an update
+
+**Way to work:** run the self-checks in order.
+
+```bash
+./run-examples.sh          # 12 offline helping-hand checks, no API call
+./run-tests-bash.sh        # 282 unit tests
+bash -n bash-ai.plugin.bash
+bash-ai --status
 ```
-_bash_ai_answer
-_bash_ai_coach
-_bash_ai_explain
-_bash_ai_teach_depth_cycle
-_bash_ai_trigger
-```
 
-For ble.sh, do not use `bind -x | grep`. ble.sh's `bind -x` needs a key argument.
+**Expected:** `12 passed, 0 failed`, `282 passed, 0 failed`, no syntax error, and the status line shows your config.
 
-## 2. Offline test harness (no API call)
+`run-examples.sh` sources the updated plugin, uses a mock provider, and cleans up its temp files. It never calls the real provider and never runs a generated command.
 
-**Run this block first, in the same shell, before any section 3 example.** If you skip it, `bash-ai note ...` goes to the real provider as a natural language query. Never press `Enter` on a command generated by `bash-ai` during these tests.
+---
+
+## 10. Need: I want to test each behavior step by step without API calls
+
+**Way to work:** start with this harness block **in the same shell** before any manual check. It replaces only the provider call, so brief injection and mode dispatch still run.
 
 ```bash
 cd /home/inxeoz/Work/2026-12-21-inxeoz-bash-ai
@@ -82,8 +179,6 @@ export BASH_AI_CONVERSATION_FILE="$(mktemp)"
 MOCK_STATE="$(mktemp)"
 MOCK_QUERY="$(mktemp)"
 
-# Replace only the provider call. The real _bash_ai_query still runs,
-# so brief injection and mode dispatch are tested too.
 _bash_ai_query_custom() {
     printf '%s\n%s\n' "$2" "${BASH_AI_CURL_MAX_TIME:-}" > "$MOCK_STATE"
     printf '%s\n' "$1" > "$MOCK_QUERY"
@@ -95,11 +190,11 @@ _teach_query()   { cat "$MOCK_QUERY"; }
 echo "HARNESS_READY=${MOCK_STATE:+yes}"
 ```
 
-Expected: `HARNESS_READY=yes`. If `HARNESS_READY` is empty, stop and re-run this block.
+**Expected:** `HARNESS_READY=yes`. If `HARNESS_READY` is empty, stop and run this block. If you skip it, `bash-ai note ...` goes to the real provider as a natural language query.
 
-## 3. Offline feature examples
+Now run the checks below. They match the `C1`–`C12` labels printed by `./run-examples.sh`.
 
-### 3.1 Session brief: note, brief, forget
+### C1 — Need: my notes stay private in the brief
 
 ```bash
 bash-ai note "project uses make test"
@@ -110,26 +205,22 @@ bash-ai forget
 bash-ai brief
 ```
 
-Expected:
+Expected: `bash-ai: note saved`, `- project uses make test`, `0`, `bash-ai: brief cleared`, `bash-ai: brief is empty ...`.
 
-- `bash-ai: note saved` after each note.
-- `bash-ai brief` shows `- project uses make test`.
-- `grep -c` prints `0` because the token is masked as `***REDACTED***`.
-- `bash-ai: brief cleared` and `bash-ai: brief is empty ...` at the end.
-
-### 3.2 Brief injected into every mode
+### C2 — Need: my brief reaches the model
 
 ```bash
 bash-ai note "prefer rg over grep"
 MOCK_REPLY='ls -la'
-bash-ai "list files"
+bash-ai "list files" >/dev/null
+echo "MODE=$(_teach_mode)"
 grep -q 'Session brief:' "$MOCK_QUERY" && echo BRIEF_IN_QUERY
 grep -q 'prefer rg over grep' "$MOCK_QUERY" && echo NOTE_IN_QUERY
 ```
 
-Expected: `BRIEF_IN_QUERY` and `NOTE_IN_QUERY`.
+Expected: `MODE=command`, `BRIEF_IN_QUERY`, `NOTE_IN_QUERY`.
 
-### 3.3 Coaching (three plain lines, line untouched)
+### C3 — Need: coaching stays short and never edits my line
 
 ```bash
 BASH_AI_LOCAL_DOCS=0
@@ -140,9 +231,9 @@ echo "LINE=[$READLINE_LINE]"
 echo "MODE=[$(_teach_mode)]"
 ```
 
-Expected: three lines only (`line one`, `line two`, `line three`), `line four` absent, `LINE=[rm -rf ./build]`, `MODE=[coach]`.
+Expected: three lines only (no `line four`), `LINE=[rm -rf ./build]`, `MODE=[coach]`.
 
-### 3.4 Explain at chosen depth
+### C4 — Need: explanation follows the chosen depth
 
 ```bash
 BASH_AI_LOCAL_DOCS=0
@@ -153,9 +244,9 @@ echo "MODE=[$(_teach_mode)]"
 _teach_query | grep -o 'depth 2'
 ```
 
-Expected: `MODE=[explain]` and `depth 2`.
+Expected: `MODE=[explain]`, `depth 2`.
 
-### 3.5 Depth cycle
+### C5 — Need: depth cycles without touching word deletion
 
 ```bash
 BASH_AI_TEACH_LEVEL=1
@@ -165,9 +256,9 @@ _bash_ai_teach_depth_cycle
 echo "LEVEL=$BASH_AI_TEACH_LEVEL"
 ```
 
-Expected: `bash-ai: teach depth 2`, `3`, `1`, then `LEVEL=1`.
+Expected: `teach depth 2`, `3`, `1`, `LEVEL=1`.
 
-### 3.6 Debrief stages a fix
+### C6 — Need: a failed command stages a fix
 
 ```bash
 BASH_AI_LOCAL_DOCS=0
@@ -181,9 +272,9 @@ echo "MODE=[$(_teach_mode)] TIMEOUT=[$(_teach_timeout)]"
 echo "STAGED=[$(_bash_ai_queue_pop)]"
 ```
 
-Expected: `bash-ai: Cause: no such file`, `MODE=[debrief]`, `TIMEOUT=[4]`, `STAGED=[ls missing.tar.gz]`.
+Expected: `bash-ai: Cause: no such file`, `MODE=[debrief] TIMEOUT=[4]`, `STAGED=[ls missing.tar.gz]`.
 
-### 3.7 Debrief with no safe fix and with provider failure
+### C7 — Need: no unsafe fix when none exists
 
 ```bash
 BASH_AI_LOCAL_DOCS=0
@@ -198,16 +289,16 @@ _bash_ai_queue_has && echo UNEXPECTED_FIX || echo STILL_NO_FIX
 
 Expected: `NO_FIX_STAGED`, `bash-ai: debrief unavailable`, `STILL_NO_FIX`.
 
-### 3.8 Secret redaction
+### C8 — Need: secrets do not leave the shell
 
 ```bash
 _bash_ai_observe_redact \
   'Authorization: Bearer abc123XYZ gsk_1234567890 sk-proj-abcdef123456 GROQ_API_KEY=gsk_secret123'
 ```
 
-Expected: `abc123XYZ`, `gsk_1234567890`, `sk-proj-abcdef123456`, and `gsk_secret123` do not appear. `***REDACTED***` appears instead.
+Expected: all four secret values become `***REDACTED***`.
 
-### 3.9 Local docs grounding and cache
+### C9 — Need: local docs come from this machine and stay cached
 
 ```bash
 BASH_AI_LOCAL_DOCS=1
@@ -226,9 +317,9 @@ printf '%s\n' "$_BASH_AI_DOCS_VALUE" | grep -q -- '--alpha and --beta' && echo C
 rm -rf "$DIR"
 ```
 
-Expected: `Local docs (faketool --help)`, `--alpha and --beta`, and `CACHED` after the fake tool is removed.
+Expected: `Local docs (faketool --help)`, `--alpha and --beta`, `CACHED` after the fake tool is removed.
 
-### 3.10 Provider token budgets
+### C10 — Need: each mode uses a sensible token budget
 
 ```bash
 _bash_ai_provider_init 'q' 'coach';   echo "coach=$_bash_ai_provider_max_tokens"
@@ -241,18 +332,18 @@ _bash_ai_provider_init 'q' 'answer';  echo "answer=$_bash_ai_provider_max_tokens
 
 Expected: `coach=120`, `debrief=200`, `depth1=256`, `depth2=1024`, `depth3=4096`, `answer=4096`.
 
-### 3.11 Risk classifier
+### C11 — Need: risky commands get flagged
 
 ```bash
-_bash_ai_is_risky 'rm -rf /'        && echo RISKY || echo SAFE
+_bash_ai_is_risky 'rm -rf /'            && echo RISKY || echo SAFE
 _bash_ai_is_risky 'mkfs.ext4 /dev/sda1' && echo RISKY || echo SAFE
-_bash_ai_is_risky 'git push --force' && echo RISKY || echo SAFE
-_bash_ai_is_risky 'ls -la'          && echo RISKY || echo SAFE
+_bash_ai_is_risky 'git push --force'    && echo RISKY || echo SAFE
+_bash_ai_is_risky 'ls -la'              && echo RISKY || echo SAFE
 ```
 
 Expected: `RISKY`, `RISKY`, `RISKY`, `SAFE`.
 
-### 3.12 Pending queue and Ctrl-G insert
+### C12 — Need: staged commands reach my prompt only when I ask
 
 ```bash
 _bash_ai_queue_push 'echo staged-command'
@@ -263,124 +354,27 @@ echo "LINE=[$READLINE_LINE]"
 _bash_ai_queue_has && echo STILL_PENDING || echo QUEUE_CLEARED
 ```
 
-Expected: `HAS_PENDING`, `LINE=[echo staged-command]`, `QUEUE_CLEARED`. Do not press `Enter` on `echo staged-command` until you want to run it.
+Expected: `HAS_PENDING`, `LINE=[echo staged-command]`, `QUEUE_CLEARED`.
 
-## 4. Live checks with your provider
-
-These calls use your configured API key. Load the plugin in your interactive shell first:
-
-```bash
-source /home/inxeoz/Work/2026-12-21-inxeoz-bash-ai/bash-ai.plugin.bash
-```
-
-### 4.1 Command generation (`Ctrl-G`)
-
-Type `show top 5 largest files here` and press `Ctrl-G`.
-
-Expected: the line becomes a `find ... | sort ... | head -5` command. bash-ai does not run it. Press `Enter` only after you read it.
-
-Direct form:
-
-```bash
-,, show top 5 largest files here
-```
-
-Expected: `Command ready. Press Ctrl-G to insert:` followed by the command.
-
-### 4.2 Coaching (`Alt-o`)
-
-Type `ls -la` and press `Alt-o`.
-
-Expected: three plain lines. The first starts with `bash-ai:`. The last line states `Risk: none`. The prompt line stays `ls -la`.
-
-Direct form:
-
-```bash
-bash-ai coach "rm -rf ./build"
-```
-
-Expected: a short explanation and a risk warning. Nothing runs.
-
-### 4.3 Explain (`Alt-e`)
-
-Type `tar -xzf archive.tar.gz` and press `Alt-e`.
-
-Expected: an explanation framed by separators, at the current depth. Direct form: `bash-ai explain "tar -xzf archive.tar.gz"`.
-
-### 4.4 Depth cycle (`Alt-n`)
-
-Press `Alt-n` three times and run `bash-ai --status` after each press.
-
-Expected: `teach depth: 2`, `teach depth: 3`, `teach depth: 1`. `Alt-d` still deletes a word.
-
-### 4.5 Teach mode (`Ctrl-F`)
-
-Type `how do I list files by size in bash` and press `Ctrl-F`, or run:
-
-```bash
-bash-ai-answer "how do I list files by size in bash"
-```
-
-Expected: local docs first (`--help`, `man`, project files), then a fenced example. At depth 1 the answer is short; at depth 3 it is full with local `man` references.
-
-### 4.6 Automatic debrief on a failed command
-
-Run a harmless failing command:
-
-```bash
-ls /no-such-path-xyz
-```
-
-Expected: `bash-ai: Cause: ...` and `bash-ai: fix staged - press Ctrl-G on an empty line to insert`. Press `Ctrl-G` on an empty prompt to insert the fix. Read it before pressing `Enter`.
-
-To include an error message, paste it on the prompt line and press `Alt-e`.
-
-### 4.7 Manual debrief
-
-After any failed command:
-
-```bash
-bash-ai debrief
-```
-
-Expected: the same cause and staged fix. If no command failed, nothing prints.
-
-### 4.8 Session brief in live queries
-
-```bash
-bash-ai note "this repo uses bash and perl; jq is optional"
-bash-ai brief
-bash-ai coach "find . -type f"
-bash-ai forget
-```
-
-Expected: the note appears in `bash-ai brief` and shapes the coaching reply. `bash-ai forget` clears the brief.
-
-### 4.9 Local docs on and off
-
-```bash
-BASH_AI_LOCAL_DOCS=1 bash-ai explain "find . -type f"
-BASH_AI_LOCAL_DOCS=0 bash-ai explain "find . -type f"
-```
-
-Expected: with `1`, the model sees `find --help` and `README.md` in the query. With `0`, it does not. Compare the two replies.
-
-## 5. Troubleshooting examples
-
-| Symptom | Check | Fix |
-| --- | --- | --- |
-| `unbound keyseq: M-o` | `echo "$BASH_AI_COACH_KEY"` | Reload the plugin. Old `\e?` migrates to `\eo`. |
-| `Alt-d` deletes a word | `echo "$BASH_AI_DEPTH_KEY"` | Reload. Old `\ed` migrates to `\en`. |
-| `ble.sh (bind): missing option argument for -x` | You ran `bind -x \| grep` | Use `declare -p \| grep -o "EDIT_COMMAND '_bash_ai_[a-z_]*'"` instead. |
-| `bash-ai: Warning: key binding for ... failed` | Chosen key is invalid under ble.sh | Set another `BASH_AI_*_KEY` before sourcing. |
-| No automatic debrief | `echo "$BASH_AI_HINTS"` | Set `BASH_AI_HINTS=errors` and reload. |
-| Coach or debrief prints nothing | Provider key or network is down | By design, automatic help stays silent. Try `Ctrl-G` to see the error. |
-| `Ctrl-F` reply is very short | `echo "$BASH_AI_TEACH_LEVEL"` | Press `Alt-n` or set `BASH_AI_TEACH_LEVEL=3`. |
-
-## 6. Cleanup
-
-Remove temporary files created by the offline harness:
+Cleanup for the manual harness:
 
 ```bash
 rm -f "$BASH_AI_BRIEF_FILE" "$BASH_AI_PENDING_FILE" "$BASH_AI_CONVERSATION_FILE" "$MOCK_STATE" "$MOCK_QUERY"
 ```
+
+---
+
+## 11. Need: something does not work — find the cause fast
+
+| Symptom | Likely cause | Way to work |
+| --- | --- | --- |
+| `unbound keyseq: M-o` | Old key `\e?` still in shell | Reload the plugin. Old `\e?` migrates to `\eo`. |
+| `Alt-d` deletes a word | Old depth key `\ed` still in shell | Reload. Old `\ed` migrates to `\en`. |
+| `ble.sh (bind): missing option argument for -x` | Ran `bind -x \| grep` | Use `declare -p \| grep -o "EDIT_COMMAND '_bash_ai_[a-z_]*'"`. |
+| `bash-ai: Warning: key binding for ... failed` | Key invalid under ble.sh | Set another `BASH_AI_*_KEY` before sourcing. |
+| Repeated debrief output | Older installed clone loaded first | Reload the updated plugin or copy updated `lib-bash/*.bash` into `~/.config/bash-ai/lib-bash/`. |
+| No automatic debrief | `BASH_AI_HINTS=off`, or provider timed out | Use `BASH_AI_HINTS=errors`, or press `Alt-e` / run `bash-ai debrief`. |
+| `what is ls` explained as a shell command | Used `Alt-o` for a question | Use `Ctrl-F` for questions; `Alt-o` explains literal commands. |
+| `Ctrl-F` reply is too short | `BASH_AI_TEACH_LEVEL=1` | Press `Alt-n` or set `BASH_AI_TEACH_LEVEL=3`. |
+| `bash-ai note ...` generated a command | Manual harness not loaded | Run `./run-examples.sh`, or run the harness block in section 10 first. |
+| `API Error: Invalid API Key` | `GROQ_API_KEY` replaced or unset | Restore your real key and reload `~/.bashrc`. |
