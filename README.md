@@ -25,13 +25,29 @@ It is also small by design: bash plus `curl` and `perl`, no Node runtime, no Pyt
 
 ## Install
 
-```bash
-./setup.sh                      # clones into ~/.config/bash-ai,
-                                # asks for your API key, prints the block to
-                                # paste into ~/.bashrc (edits nothing)
-```
+1. Run the installer. It clones into `~/.config/bash-ai`, asks for your API key, and prints a block to paste. It does not edit `~/.bashrc`.
 
-Or manual — add to `~/.bashrc`:
+   ```bash
+   ./setup.sh
+   ```
+
+2. Paste the printed block into `~/.bashrc`, then reload:
+
+   ```bash
+   source ~/.bashrc
+   ```
+
+3. Confirm the setup:
+
+   ```bash
+   bash-ai --status
+   ```
+
+Expected: your provider, `api_key: ***set`, `hints: errors`, `teach depth: 1`, and `local docs: 1`.
+
+### Manual setup
+
+Add this block to `~/.bashrc` before any `source` of the plugin:
 
 ```bash
 export BASH_AI_PROVIDER="groq"
@@ -41,11 +57,30 @@ alias ,,='bash-ai '
 source ~/path/to/bash-ai.plugin.bash
 ```
 
-There is no config file: `bash-ai` reads plain env vars, so `~/.bashrc` is the config. Keep API keys out of public dotfiles, then reload:
+There is no config file. `bash-ai` reads plain env vars, so `~/.bashrc` is the config. Keep API keys out of public dotfiles.
+
+### Quick start
+
+After `source ~/.bashrc`, try these in order:
+
+1. Type `show top 5 largest files here`, press `Ctrl-G`. Review the command, then press `Enter`.
+2. Type `ls -la`, press `Alt-o`. Coaching prints three plain lines and leaves the line unchanged.
+3. Type `tar -xzf archive.tar.gz`, press `Alt-e`. You see a command explanation.
+4. Press `Alt-n` three times. `bash-ai --status` shows `teach depth: 2`, `3`, `1`.
+5. Run `bash-ai note "this project uses make test"`, then `bash-ai brief`, then `bash-ai forget`.
+6. Run `ls /no-such-path-xyz`. A short debrief prints and stages a fix. Press `Ctrl-G` on an empty prompt to insert it. Read it before you press `Enter`.
+
+Run `./run-tests-bash.sh` to check the code, or use `all-examples.md` for offline and live test examples.
+
+### ble.sh users
+
+The default keys (`Alt-o`, `Alt-e`, `Alt-n`) work with ble.sh. After sourcing the plugin, check the bindings:
 
 ```bash
-source ~/.bashrc
+declare -p | grep -o "EDIT_COMMAND '_bash_ai_[a-z_]*'" | sort -u
 ```
+
+Expected: `_bash_ai_answer`, `_bash_ai_coach`, `_bash_ai_explain`, `_bash_ai_teach_depth_cycle`, `_bash_ai_trigger`. Do not use `bind -x | grep` with ble.sh; its `bind -x` needs a key argument.
 
 ## Usage
 
@@ -58,7 +93,7 @@ $ show what is using port 3000   # press Ctrl-G
 $ lsof -i :3000
 ```
 
-### Ctrl-F (answer mode)
+### Ctrl-F (teach mode)
 
 `Ctrl-F` is for questions, not commands. Type a question and press `Ctrl-F`: the answer is printed to the terminal with properly formatted code examples.
 
@@ -89,10 +124,36 @@ Prompts typed before `Ctrl-G`/`Ctrl-F` are saved as commented history entries vi
 
 * **Providers:** `anthropic`, `openai` / `openai-compatible` (LM Studio `http://localhost:1234/v1`, vLLM, LiteLLM, any proxy), `groq` (`openai/gpt-oss-20b`), `grok` (xAI), `gemini`, `mistral`, `qwen`, `ollama` (local), `custom` (`_bash_ai_query_custom`)
 * **Generate:** `Ctrl-G` turns `how to run ssh` → `ssh user@hostname` in place (edit then `Enter`); `bash-ai "query"` + `,,` alias + pending `Ctrl-G` on empty line
-* **Answer:** `Ctrl-F` prints web search + fenced code (Gemini `googleSearch` or DuckDuckGo→Bing) + `bash-ai-answer`, conversation `BASH_AI_CONVERSATION_TURNS=6`, markdown via `glow/mdcat/bat`
+* **Teach mode:** `Ctrl-F` prints local docs, web search + fenced code (Gemini `googleSearch` or DuckDuckGo→Bing) + `bash-ai-answer`, depth levels 1 / 2 / 3, conversation `BASH_AI_CONVERSATION_TURNS=6`, markdown via `glow/mdcat/bat`
+* **Helping hand:** `Alt-o` coaches on the current line; `Alt-e` explains a command or expands the last debrief; `Alt-n` cycles teach depth; failed commands print a short debrief and stage a fix for `Ctrl-G`
 * **Safety:** risky `rm -rf /`, `mkfs`, `dd of=/dev/sda`, fork bomb etc → `Continue? [y/N]`; `curl -sN --connect-timeout 5 --max-time 60 --retry 2` + atomic `pending` + streaming
 * **Config:** env vars only — set `BASH_AI_*` / `GROQ_API_KEY` in `~/.bashrc` before sourcing the plugin; unset vars fall back to built-in defaults; `setup.sh --remove` prints uninstall steps; `bash-ai --status` / `--version`
 * **Context:** `pwd` + files + `node/rust/python` detection + `git branch/status` + `OS` sent with query
+
+
+## Helping hand
+
+bash-ai never runs a command for you. You press `Enter` for every command. The helper observes your shell, teaches, and stages fixes. You keep control.
+
+| Key or command | Action |
+| --- | --- |
+| `Alt-o` | Explain the typed command in three short plain lines. State risky effects. Do not change the line. |
+| `Alt-e` | Expand the last debrief after a failure. Otherwise explain the typed or staged command at the current depth. |
+| `Alt-n` | Cycle teach depth: `1` hint, `2` flag breakdown, `3` full example with local `man` references. |
+| `bash-ai coach "cmd"` | Same as `Alt-o`, without a key. |
+| `bash-ai explain "cmd"` | Same as `Alt-e`, without a key. |
+| `bash-ai debrief` | Diagnose the last failed command on demand. |
+| `bash-ai note "text"` | Add a note to the session brief. |
+| `bash-ai brief` | Show the session brief. |
+| `bash-ai forget` | Clear the session brief. |
+
+**Debrief:** when `BASH_AI_HINTS=errors` (default), a failed command prints a short cause. Secrets in the command and notes are masked before the API call. The fix appears as text and goes into the pending queue. Press `Ctrl-G` on an empty line to insert it.
+
+bash-ai cannot capture the stdout or stderr of a command you type directly without intercepting `Enter`. To include an error message in the debrief, paste it on the prompt line and press `Alt-e`.
+
+**Session brief:** an editable markdown file at `${XDG_CONFIG_HOME:-$HOME/.config}/bash-ai/brief.md`. It holds project facts, explicit notes, and preferences. bash-ai adds it to every request, capped at 1 KB. It does not log commands or infer personal facts.
+
+**Local grounding:** answers use `--help`, `man`, and project files (`README.md`, `Makefile`, `package.json`) on your machine first, capped at 4 KB. Web search runs when local docs are missing or you ask for a wider answer. The doc cache lives in shell memory only.
 
 ## Adding a Provider
 
@@ -122,6 +183,29 @@ For OpenAI-compatible APIs, `lib-bash/providers/common.bash` provides
 
 Everything is an env var in `~/.bashrc`, set before the `source` line. Anything you leave unset falls back to the default in `lib-bash/config.bash`; `bash-ai --status` prints what the plugin ended up with.
 
+### Ready-to-paste config
+
+Set only your provider and key. The other lines are optional:
+
+```bash
+export BASH_AI_PROVIDER="groq"
+export GROQ_API_KEY="gsk-..."
+
+# Optional helping hand settings (shown with their defaults)
+export BASH_AI_COACH_KEY="\eo"          # Alt-o coaching
+export BASH_AI_EXPLAIN_KEY="\ee"        # Alt-e explain / expand debrief
+export BASH_AI_DEPTH_KEY="\en"          # Alt-n cycle teach depth
+export BASH_AI_HINTS="errors"           # off | errors | ambient (reserved)
+export BASH_AI_TEACH_LEVEL="1"          # 1 hint | 2 breakdown | 3 full
+export BASH_AI_LOCAL_DOCS="1"           # 1 uses local --help and man first
+export BASH_AI_SEARCH_BACKEND="auto"    # auto | gemini | ddg | off
+
+alias ,,='bash-ai '
+source "$HOME/.config/bash-ai/bash-ai.plugin.bash"
+```
+
+### Provider config
+
 Switch providers with `BASH_AI_PROVIDER`:
 
 ```bash
@@ -148,7 +232,7 @@ Add command preferences without replacing the built-in quoting rules:
 export BASH_AI_PROMPT_EXTEND="Prefer rg over grep, fd over find, and bat over cat."
 ```
 
-Answer mode options:
+Teach mode options:
 
 ```bash
 export BASH_AI_SEARCH_BACKEND="auto"          # auto | gemini | ddg | off
@@ -158,4 +242,18 @@ export BASH_AI_ANSWER_KEY="\C-t"              # rebind if you use Ctrl-F for for
 export BASH_AI_MARKDOWN_RENDERER="auto"       # auto | off | glow | mdcat | bat
 export BASH_AI_MARKDOWN_THEME="auto"          # auto | light | dark
 export BASH_AI_CONVERSATION_TURNS="6"         # 0 disables
+```
+
+Helping hand options:
+
+```bash
+export BASH_AI_COACH_KEY="\eo"                # Alt-o coaching
+export BASH_AI_EXPLAIN_KEY="\ee"              # Alt-e explain / expand debrief
+export BASH_AI_DEPTH_KEY="\en"                # Alt-n cycle teach depth
+export BASH_AI_HINTS="errors"                 # off | errors | ambient (reserved)
+export BASH_AI_TEACH_LEVEL="1"                # 1 | 2 | 3
+export BASH_AI_DEBRIEF_TIMEOUT="5"            # seconds
+export BASH_AI_LOCAL_DOCS="1"                 # 0 disables local grounding
+export BASH_AI_BRIEF_FILE="$HOME/.config/bash-ai/brief.md"
+export BASH_AI_CURL_MAX_TIME="60"             # seconds, used by _bash_ai_curl
 ```

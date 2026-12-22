@@ -14,7 +14,18 @@ _bash_ai_provider_init() {
     _bash_ai_provider_escaped_system_prompt=$(_bash_ai_escape_json "$system_prompt")
     _bash_ai_provider_escaped_query=$(_bash_ai_escape_json "$query")
     local max=256
-    [[ "$mode" == "answer" ]] && max="${BASH_AI_ANSWER_MAX_TOKENS:-4096}"
+    local level; level="$(_bash_ai_teach_level 2>/dev/null || printf '1')"
+    case "$mode" in
+        answer)  max="${BASH_AI_ANSWER_MAX_TOKENS:-4096}" ;;
+        teach|explain)
+            case "$level" in
+                1) max=256 ;;
+                2) max=1024 ;;
+                *) max="${BASH_AI_ANSWER_MAX_TOKENS:-4096}" ;;
+            esac ;;
+        coach)   max=120 ;;
+        debrief) max=200 ;;
+    esac
     _bash_ai_provider_max_tokens="$max"
 }
 

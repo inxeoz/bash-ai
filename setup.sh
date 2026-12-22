@@ -107,6 +107,10 @@ alias ,,='bash-ai '
 
 # Optional extras
 # export BASH_AI_PROMPT_EXTEND="Prefer rg over grep, fd over find, bat over cat."
+# export BASH_AI_HINTS="errors"       # debrief on failed commands
+# export BASH_AI_TEACH_LEVEL="1"      # 1 hint | 2 breakdown | 3 full
+# export BASH_AI_LOCAL_DOCS="1"       # use local --help and man first
+# Keys: Alt-o coach, Alt-e explain/expand debrief, Alt-n cycle depth
 
 source "$CONFIG_DIR/bash-ai.plugin.bash"
 
@@ -139,4 +143,6 @@ fi || true
 [[ -n "$api_key" ]] || echo "  ! no API key given - set GROQ_API_KEY in ~/.bashrc"
 
 echo '  next: paste the block into ~/.bashrc, then: source ~/.bashrc'
-echo '        bash-ai "list files by size"'
+echo '        bash-ai --status              # verify configuration'
+echo '        bash-ai "list files by size"  # Ctrl-G inserts it'
+echo '        see all-examples.md for step-by-step tests'

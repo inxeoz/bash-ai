@@ -15,6 +15,10 @@ source "${_BASH_AI_PLUGIN_DIR}/lib-bash/queue.bash"
 source "${_BASH_AI_PLUGIN_DIR}/lib-bash/risk.bash"
 source "${_BASH_AI_PLUGIN_DIR}/lib-bash/history.bash"
 source "${_BASH_AI_PLUGIN_DIR}/lib-bash/search.bash"
+source "${_BASH_AI_PLUGIN_DIR}/lib-bash/observe.bash"
+source "${_BASH_AI_PLUGIN_DIR}/lib-bash/brief.bash"
+source "${_BASH_AI_PLUGIN_DIR}/lib-bash/localdocs.bash"
+source "${_BASH_AI_PLUGIN_DIR}/lib-bash/teach.bash"
 # Provider adapters plus shared helpers (registry is sourced above). The glob
 # keeps the plugin decoupled from the provider list: a new adapter file is
 # picked up automatically.

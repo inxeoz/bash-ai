@@ -183,8 +183,17 @@ mock_jq() {
     fi
 }
 
+# Remove ambient BASH_AI_* variables so host shell settings never affect tests
+reset_bash_ai_env() {
+    local var
+    for var in $(compgen -v | grep '^BASH_AI_'); do
+        unset "$var"
+    done
+}
+
 # Setup test environment
 setup_test_env() {
+    reset_bash_ai_env
     # Set test environment variables
     export BASH_AI_PROVIDER=""
     export ANTHROPIC_API_KEY=""
@@ -197,6 +206,9 @@ setup_test_env() {
 
     # Isolated conversation memory so tests never touch the real log
     export BASH_AI_CONVERSATION_FILE="$(mktemp)"
+
+    # Isolated session brief so tests never touch the real file
+    export BASH_AI_BRIEF_FILE="$(mktemp)"
 
     # Deterministic output: tests override this when exercising rendering
     export BASH_AI_MARKDOWN_RENDERER="off"
@@ -220,7 +232,10 @@ teardown_test_env() {
     unset BASH_AI_PENDING_FILE
     rm -f "$BASH_AI_CONVERSATION_FILE"
     unset BASH_AI_CONVERSATION_FILE
+    rm -f "${BASH_AI_BRIEF_FILE:-}"
+    unset BASH_AI_BRIEF_FILE
     unset BASH_AI_CONVERSATION_TURNS
+    reset_bash_ai_env
 }
 
 # Assert string contains
@@ -298,3 +313,6 @@ cleanup_test_dir() {
     local test_dir="$1"
     [[ -d "$test_dir" ]] && rm -rf "$test_dir"
 }
+
+# Clean start for every test file at source time
+reset_bash_ai_env

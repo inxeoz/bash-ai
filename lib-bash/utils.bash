@@ -5,13 +5,15 @@
 
 if ! declare -F _bash_ai_curl >/dev/null 2>&1; then
 _bash_ai_curl() {
-    curl -sN --connect-timeout 5 --max-time 60 --retry 2 --retry-delay 1 "$@"
+    local max_time="${BASH_AI_CURL_MAX_TIME:-60}"
+    local retry="${BASH_AI_CURL_RETRY:-2}"
+    curl -sN --connect-timeout 5 --max-time "$max_time" --retry "$retry" --retry-delay 1 "$@"
 }
 fi
 
 # Load deep modules when sourced standalone (tests do this). Plugin also sources them explicitly.
 _dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-for _f in prompt conversation markdown queue context search; do
+for _f in prompt conversation markdown queue context search observe brief localdocs teach; do
     [[ -f "${_dir}/${_f}.bash" ]] && source "${_dir}/${_f}.bash"
 done
 [[ -f "${_dir}/providers/registry.bash" ]] && source "${_dir}/providers/registry.bash"
@@ -37,7 +39,7 @@ _bash_ai_query() {
     # last question with the current one so results stay on-topic
     # ("what was the old cap" searches as "cap of india what was the old
     # cap"). The Gemini backend grounds inline (and "off" disables search).
-    if [[ "$mode" == "answer" ]]; then
+    if [[ "$mode" == "answer" || "$mode" == "teach" ]]; then
         backend="$(_bash_ai_resolve_search_backend)"
         if [[ "$backend" != "gemini" ]]; then
             local search_query="$query"
@@ -57,6 +59,13 @@ _bash_ai_query() {
         if [[ -n "$conv_ctx" ]]; then
             query=$(printf '%s\n\n%s' "$conv_ctx" "$query")
         fi
+    fi
+
+    # Session brief: user-owned notes injected into every mode, capped at 1 KB.
+    local brief_ctx
+    brief_ctx="$(_bash_ai_brief_context 2>/dev/null)"
+    if [[ -n "$brief_ctx" ]]; then
+        query=$(printf '%s\n\n%s' "$brief_ctx" "$query")
     fi
 
     # Dispatch by naming convention: _bash_ai_query_<provider>. Providers
@@ -99,7 +108,14 @@ _bash_ai_usage() {
     echo "  --version  Show version"
     echo "  --status   Show configuration status"
     echo ""
-    echo "Answers (web search + code examples): bash-ai-answer \"your question\""
+    echo "Teach mode (local docs + depth): bash-ai-answer \"your question\""
+    echo "Helping hand:"
+    echo "  bash-ai coach \"command\"     explain a command in three short lines"
+    echo "  bash-ai explain \"command\"   explain a command at the chosen depth"
+    echo "  bash-ai debrief              diagnose the last failed command"
+    echo "  bash-ai note \"text\"         add to the session brief"
+    echo "  bash-ai brief                show the session brief"
+    echo "  bash-ai forget               clear the session brief"
     echo ""
     echo "Current provider: $BASH_AI_PROVIDER"
     local label model
@@ -151,6 +167,15 @@ _bash_ai_status() {
     else
         echo "  conversation: none ($cf)"
     fi
+    local bf; bf="$(_bash_ai_brief_file)"
+    if [[ -s "$bf" ]]; then
+        echo "  brief: exists ($bf, $(wc -l < "$bf" 2>/dev/null | tr -d ' ') lines)"
+    else
+        echo "  brief: none ($bf)"
+    fi
+    echo "  hints: $(_bash_ai_hints_level)"
+    echo "  teach depth: $(_bash_ai_teach_level)"
+    echo "  local docs: ${BASH_AI_LOCAL_DOCS:-1}"
 }
 
 # Direct command: bash-ai "find large files modified this week"
@@ -162,6 +187,23 @@ bash-ai() {
         --version|-v) _bash_ai_version; return 0 ;;
         --status) _bash_ai_status; return 0 ;;
         --help|-h) _bash_ai_usage; return 0 ;;
+        note)
+            shift
+            [[ $# -gt 0 ]] || { echo 'Usage: bash-ai note "text"'; return 1; }
+            _bash_ai_brief_append "$*"; return $? ;;
+        brief)  bash-ai-brief; return 0 ;;
+        forget) bash-ai-forget; return 0 ;;
+        coach)
+            shift
+            [[ $# -gt 0 ]] || { echo 'Usage: bash-ai coach "command"'; return 1; }
+            _bash_ai_teach_coach "$*"; return 0 ;;
+        explain)
+            shift
+            [[ $# -gt 0 ]] || { echo 'Usage: bash-ai explain "command"'; return 1; }
+            _bash_ai_teach_explain "$*"; return 0 ;;
+        debrief)
+            shift
+            _bash_ai_teach_debrief 0; return 0 ;;
     esac
     if [[ $# -eq 0 ]]; then
         _bash_ai_usage
@@ -219,7 +261,7 @@ bash-ai-answer() {
 
     printf '\r⠋ Searching…'
     local answer
-    answer="$(_bash_ai_query "$query" "answer" 2>/dev/null)"
+    answer="$(_bash_ai_query "$query" "teach" 2>/dev/null)"
     local exit_code=$?
     printf '\r\033[K'
 

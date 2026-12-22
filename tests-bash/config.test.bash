@@ -113,6 +113,26 @@ test_default_pending_file() {
     teardown_test_env
 }
 
+test_migrates_legacy_keys() {
+    setup_test_env
+    export BASH_AI_COACH_KEY='\e?'
+    export BASH_AI_DEPTH_KEY='\ed'
+    source "$PLUGIN_DIR/lib-bash/config.bash"
+    assert_equals "$BASH_AI_COACH_KEY" "\eo"
+    assert_equals "$BASH_AI_DEPTH_KEY" "\en"
+    teardown_test_env
+}
+
+test_respects_custom_keys() {
+    setup_test_env
+    export BASH_AI_COACH_KEY='\ep'
+    export BASH_AI_DEPTH_KEY='\eq'
+    source "$PLUGIN_DIR/lib-bash/config.bash"
+    assert_equals "$BASH_AI_COACH_KEY" "\ep"
+    assert_equals "$BASH_AI_DEPTH_KEY" "\eq"
+    teardown_test_env
+}
+
 # Run tests
 echo "Running config tests..."
 run_test "Default provider is anthropic" test_default_provider
@@ -126,4 +146,6 @@ run_test "Validates openai provider" test_validates_openai_provider
 run_test "Validates custom provider" test_validates_custom_provider
 run_test "Rejects missing custom provider function" test_rejects_missing_custom_provider_function
 run_test "Default pending file is /tmp/bash-ai-pending" test_default_pending_file
+run_test "Migrates legacy default keys" test_migrates_legacy_keys
+run_test "Keeps custom keys" test_respects_custom_keys
 finish_tests

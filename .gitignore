@@ -2,14 +2,24 @@
 # written by the default install (the clone lives at ~/.config/bash-ai)
 conversation.log
 
-# never commit secrets or local config
+# Keys live in ~/.bashrc as BASH_AI_* and provider API key env vars.
+# These rules only guard secret files that someone drops into the clone.
 .env
 .env.*
+!.env.example
 *.key
 *.pem
+# Public certificates are not secrets. Keep these names trackable.
+!ca.pem
+!cert.pem
+!chain.pem
+!fullchain.pem
+!*.public.pem
 *.p12
 *.pfx
-config.toml
-.bash-ai.toml
-bash-ai.toml
-.bash-ai/
+# Config is env vars only. Anchor these names to the repo root so a
+# nested config.toml from another tool stays visible.
+/config.toml
+/.bash-ai.toml
+/bash-ai.toml
+/.bash-ai/

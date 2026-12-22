@@ -63,6 +63,25 @@
 : ${BASH_AI_CONVERSATION_TURNS:=6}
 : ${BASH_AI_CONVERSATION_FILE:="${XDG_CONFIG_HOME:-$HOME/.config}/bash-ai/conversation.log"}
 
+# Helping hand: coaching, debrief, session brief and local grounding
+# Keys default to Alt-o, Alt-e and Alt-n; rebind if your terminal uses them.
+: ${BASH_AI_COACH_KEY:="\eo"}         # Alt-o coaching (ble.sh does not bind Alt-?)
+# Migrate the earlier \e? default; ble.sh does not bind it.
+[[ "$BASH_AI_COACH_KEY" == '\e?' ]] && BASH_AI_COACH_KEY="\eo"
+: ${BASH_AI_EXPLAIN_KEY:="\ee"}
+: ${BASH_AI_DEPTH_KEY:="\en"}           # Alt-n cycle teach depth (Alt-d kills a word)
+# Migrate the earlier \ed default; Alt-d conflicts with kill-word.
+[[ "$BASH_AI_DEPTH_KEY" == '\ed' ]] && BASH_AI_DEPTH_KEY="\en"
+# off | errors (debrief on a failed command) | ambient (reserved for nudges)
+: ${BASH_AI_HINTS:="errors"}
+: ${BASH_AI_TEACH_LEVEL:=1}          # 1 = hint, 2 = breakdown, 3 = full
+: ${BASH_AI_DEBRIEF_TIMEOUT:=5}      # seconds, applied to the debrief request
+: ${BASH_AI_LOCAL_DOCS:=1}           # 0 disables man/--help/project file grounding
+: ${BASH_AI_BRIEF_FILE:="${XDG_CONFIG_HOME:-$HOME/.config}/bash-ai/brief.md"}
+: ${BASH_AI_BRIEF_MAX:=1024}
+: ${BASH_AI_LOCAL_DOCS_MAX:=4096}
+: ${BASH_AI_OBSERVE_OUTPUT_MAX:=2048}
+
 # Provider metadata (labels, key rules, defaults) shared by validation, status and dispatch
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/providers/registry.bash"
 
@@ -115,5 +134,7 @@ _bash_ai_validate_config() {
 # Tests mock `curl` via function override, so this wrapper still routes
 # through `curl` and remains mockable.
 _bash_ai_curl() {
-    curl -sN --connect-timeout 5 --max-time 60 --retry 2 --retry-delay 1 "$@"
+    local max_time="${BASH_AI_CURL_MAX_TIME:-60}"
+    local retry="${BASH_AI_CURL_RETRY:-2}"
+    curl -sN --connect-timeout 5 --max-time "$max_time" --retry "$retry" --retry-delay 1 "$@"
 }
