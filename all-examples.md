@@ -10,7 +10,15 @@ cd /home/inxeoz/Work/2026-12-21-inxeoz-bash-ai
 
 ## 1. Automated checks
 
-### 1.1 Test suite
+### 1.1 Offline example runner (recommended)
+
+```bash
+./run-examples.sh
+```
+
+Expected: `12 passed, 0 failed`. This script sets up the mock harness itself and makes no API calls.
+
+### 1.2 Test suite
 
 ```bash
 ./run-tests-bash.sh
@@ -18,7 +26,7 @@ cd /home/inxeoz/Work/2026-12-21-inxeoz-bash-ai
 
 Expected: `279` or more tests pass, `0` fail.
 
-### 1.2 Syntax check
+### 1.3 Syntax check
 
 ```bash
 for f in bash-ai.plugin.bash lib-bash/*.bash lib-bash/providers/*.bash; do
@@ -29,7 +37,7 @@ echo SYNTAX_OK
 
 Expected: `SYNTAX_OK` and no `SYNTAX FAIL` lines.
 
-### 1.3 Plugin load and status
+### 1.4 Plugin load and status
 
 ```bash
 bash -ic 'source ./bash-ai.plugin.bash; bash-ai --status'
@@ -37,7 +45,7 @@ bash -ic 'source ./bash-ai.plugin.bash; bash-ai --status'
 
 Expected lines include `provider`, `api_key`, `brief`, `hints: errors`, `teach depth: 1`, and `local docs: 1`.
 
-### 1.4 Key bindings
+### 1.5 Key bindings
 
 In your interactive terminal:
 

@@ -70,7 +70,7 @@ After `source ~/.bashrc`, try these in order:
 5. Run `bash-ai note "this project uses make test"`, then `bash-ai brief`, then `bash-ai forget`.
 6. Run `ls /no-such-path-xyz`. A short debrief prints and stages a fix. Press `Ctrl-G` on an empty prompt to insert it. Read it before you press `Enter`.
 
-Run `./run-tests-bash.sh` to check the code, or use `all-examples.md` for offline and live test examples.
+Run `./run-examples.sh` for 12 offline helping-hand checks, `./run-tests-bash.sh` for the unit tests, or see `all-examples.md` for step-by-step offline and live examples.
 
 ### ble.sh users
 

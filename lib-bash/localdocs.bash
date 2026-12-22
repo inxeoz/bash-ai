@@ -2,11 +2,9 @@
 # Local grounding — gather --help, man pages and project files as context.
 # Interface: _bash_ai_local_docs(command) → bounded, redacted text block
 
-[[ -n "${_BASH_AI_DOCS_LOADED:-}" ]] && return 0
-_BASH_AI_DOCS_LOADED=1
-
-_BASH_AI_DOCS_KEY=""
-_BASH_AI_DOCS_VALUE=""
+# Re-sourcing must replace functions from an older install; keep cache intact.
+: "${_BASH_AI_DOCS_KEY:=}"
+: "${_BASH_AI_DOCS_VALUE:=}"
 
 _bash_ai_local_docs_program() {
     local cmd="$1" word expect_arg=0

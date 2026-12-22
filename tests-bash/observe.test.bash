@@ -53,10 +53,28 @@ test_init_installs_hook_once() {
     PROMPT_COMMAND="$old_pc"
 }
 
+test_hook_skips_repeated_failure() {
+    local old_hints="${BASH_AI_HINTS:-}"
+    export BASH_AI_HINTS="errors"
+    _bash_ai_teach_debrief() { :; }
+    _BASH_AI_DEBRIEF_LAST_KEY=""
+
+    _bash_ai_observe_should_debrief 3 'cat bro.md' || return 1
+    _BASH_AI_DEBRIEF_LAST_KEY='cat bro.md|3'
+    ! _bash_ai_observe_should_debrief 3 'cat bro.md' || return 1
+    _bash_ai_observe_should_debrief 2 'grep -q brp bro.md' || return 1
+    _BASH_AI_DEBRIEF_LAST_KEY='grep -q brp bro.md|2'
+    ! _bash_ai_observe_should_debrief 0 'echo ok' || return 1
+
+    unset -f _bash_ai_teach_debrief
+    BASH_AI_HINTS="$old_hints"
+}
+
 echo "Running observe tests..."
 run_test "Redacts tokens and secrets" test_redact_secrets
 run_test "Summary redacts command and shows status" test_summary_redacts_command
 run_test "Failed predicate checks status and command" test_failed_predicate
 run_test "Hook records exit status" test_hook_records_status
 run_test "Init installs hook once" test_init_installs_hook_once
+run_test "Hook skips repeated failure" test_hook_skips_repeated_failure
 finish_tests

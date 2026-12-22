@@ -6,13 +6,12 @@
 #            _bash_ai_observe_summary()    redacted command, status, duration
 #            _bash_ai_observe_redact(str)  mask secrets in text
 
-[[ -n "${_BASH_AI_OBSERVE_LOADED:-}" ]] && return 0
-_BASH_AI_OBSERVE_LOADED=1
-
-_BASH_AI_LAST_COMMAND=""
-_BASH_AI_LAST_STATUS=0
-_BASH_AI_LAST_DURATION=0
-_BASH_AI_OBSERVE_START="${SECONDS:-0}"
+# Re-sourcing must replace functions from an older install; keep state intact.
+: "${_BASH_AI_LAST_COMMAND:=}"
+: "${_BASH_AI_LAST_STATUS:=0}"
+: "${_BASH_AI_LAST_DURATION:=0}"
+: "${_BASH_AI_OBSERVE_START:=${SECONDS:-0}}"
+: "${_BASH_AI_DEBRIEF_LAST_KEY:=}"
 
 _bash_ai_observe_redact() {
     printf '%s' "$1" | perl -0777 -pe '
@@ -48,15 +47,26 @@ _bash_ai_observe_hook() {
     (( _BASH_AI_LAST_DURATION < 0 )) && _BASH_AI_LAST_DURATION=0
     _BASH_AI_OBSERVE_START="$now"
 
-    if (( status != 0 )) && [[ -n "$cmd" ]] && \
-       [[ "${BASH_AI_HINTS:-errors}" == "errors" ]] && \
-       [[ -z "${_BASH_AI_IN_DEBRIEF:-}" ]] && \
-       declare -F _bash_ai_teach_debrief >/dev/null 2>&1; then
+    if _bash_ai_observe_should_debrief "$status" "$cmd"; then
+        _BASH_AI_DEBRIEF_LAST_KEY="$cmd|$status"
         _BASH_AI_IN_DEBRIEF=1
-        _bash_ai_teach_debrief >/dev/tty 2>/dev/null || true
+        _bash_ai_teach_debrief 2>/dev/null || true
         unset _BASH_AI_IN_DEBRIEF
+    elif (( status == 0 )); then
+        _BASH_AI_DEBRIEF_LAST_KEY=""
     fi
     return "$status"
+}
+
+# Pure predicate: debrief once per failed command, never twice in a row.
+_bash_ai_observe_should_debrief() {
+    local status="$1" cmd="$2" key="$2|$1"
+    (( status != 0 )) || return 1
+    [[ -n "$cmd" ]] || return 1
+    [[ "${BASH_AI_HINTS:-errors}" == "errors" ]] || return 1
+    [[ "$key" != "${_BASH_AI_DEBRIEF_LAST_KEY:-}" ]] || return 1
+    [[ -z "${_BASH_AI_IN_DEBRIEF:-}" ]] || return 1
+    declare -F _bash_ai_teach_debrief >/dev/null 2>&1
 }
 
 _bash_ai_observe_failed() {
