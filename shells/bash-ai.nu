@@ -37,11 +37,11 @@ def ai-call [
 }
 
 def ai-print-warning [msg: string] {
-    print $msg
+    print $"\n($msg)"
 }
 
 def ai-print-error [msg: string] {
-    print $"ERROR: ($msg)"
+    print $"\nERROR: ($msg)"
 }
 
 # Direct CLI entry: bash-ai "query", or bash-ai --mode answer "question"
@@ -98,7 +98,7 @@ export def "bash-ai-answer" [] {
         return
     }
     let out = (ai-call $line --mode answer --format text)
-    print $out
+    print $"\n($out)"
     commandline edit -r ""
 }
 
@@ -110,7 +110,7 @@ export def "bash-ai-coach" [] {
         return
     }
     let out = (ai-call --mode coach --format text --input $line)
-    print $out
+    print $"\n($out)"
 }
 
 # Alt-e: explain the current line or a staged command.
@@ -120,14 +120,14 @@ export def "bash-ai-explain" [] {
         let res = (ai-call --mode pop)
         if $res.output != null and ($res.output | str length) > 0 {
             let out = (ai-call --mode explain --format text --input $res.output)
-            print $out
+            print $"\n($out)"
         } else {
             ai-print-warning 'Type a command and press Alt-e to explain it'
         }
         return
     }
     let out = (ai-call --mode explain --format text --input $line)
-    print $out
+    print $"\n($out)"
 }
 
 # Alt-n: cycle teach depth.
@@ -135,7 +135,7 @@ export def "bash-ai-depth" [] {
     let current = ($env.BASH_AI_TEACH_LEVEL? | default "1" | into int)
     let next = if $current >= 3 { 1 } else { $current + 1 }
     $env.BASH_AI_TEACH_LEVEL = ($next | into string)
-    print $"bash-ai: teach depth ($next)"
+    print $"\nbash-ai: teach depth ($next)"
 }
 
 # pre_prompt hook: debrief after a failed command and stage a fix.
