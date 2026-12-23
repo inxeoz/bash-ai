@@ -164,14 +164,14 @@ export def "bash-ai-precmd" [] {
 }
 
 # Install keybindings and hooks in the current Nushell session.
-export def --env setup [] {
+export def --env "bash-ai setup" [] {
     let modes = ["emacs" "vi_insert" "helix_insert"]
     let bindings = [
-        { name: "bash_ai_trigger", modifier: "control", keycode: "char_g", mode: $modes, event: { executehostcommand: { cmd: "bash-ai-trigger" } } }
-        { name: "bash_ai_answer", modifier: "control", keycode: "char_f", mode: $modes, event: { executehostcommand: { cmd: "bash-ai-answer" } } }
-        { name: "bash_ai_coach", modifier: "alt", keycode: "char_o", mode: $modes, event: { executehostcommand: { cmd: "bash-ai-coach" } } }
-        { name: "bash_ai_explain", modifier: "alt", keycode: "char_e", mode: $modes, event: { executehostcommand: { cmd: "bash-ai-explain" } } }
-        { name: "bash_ai_depth", modifier: "alt", keycode: "char_n", mode: $modes, event: { executehostcommand: { cmd: "bash-ai-depth" } } }
+        { name: "bash_ai_trigger", modifier: "control", keycode: "char_g", mode: $modes, event: { send: "ExecuteHostCommand", cmd: "bash-ai-trigger" } }
+        { name: "bash_ai_answer", modifier: "control", keycode: "char_f", mode: $modes, event: { send: "ExecuteHostCommand", cmd: "bash-ai-answer" } }
+        { name: "bash_ai_coach", modifier: "alt", keycode: "char_o", mode: $modes, event: { send: "ExecuteHostCommand", cmd: "bash-ai-coach" } }
+        { name: "bash_ai_explain", modifier: "alt", keycode: "char_e", mode: $modes, event: { send: "ExecuteHostCommand", cmd: "bash-ai-explain" } }
+        { name: "bash_ai_depth", modifier: "alt", keycode: "char_n", mode: $modes, event: { send: "ExecuteHostCommand", cmd: "bash-ai-depth" } }
     ]
     $env.config.keybindings = ($env.config.keybindings | append $bindings)
     if ($env.BASH_AI_HINTS? | default "errors") != "off" {
