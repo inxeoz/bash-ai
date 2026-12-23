@@ -7,6 +7,16 @@ on:
     branches: [ main ]
 
 jobs:
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build and test Rust binary
+        run: cargo test --release
+      - name: Install binary
+        run: cargo install --path . --locked
+
   test:
     runs-on: ubuntu-latest
 

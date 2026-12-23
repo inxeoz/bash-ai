@@ -1,0 +1,58 @@
+use crate::cli::Shell;
+use crate::config::Config;
+
+pub fn depth_instruction(level: u8) -> &'static str {
+    match level {
+        1 => "Give a short hint and the exact command.",
+        2 => "Break down the flags and state one caveat.",
+        3 => "Give a full example, explain the flags, and point to local man references.",
+        _ => "Give a short hint and the exact command.",
+    }
+}
+
+pub fn system_prompt(config: &Config, context: &str, shell: Shell, mode: &str) -> String {
+    let level = config.teach_level();
+    let shell_label = shell.label();
+    let base = match mode {
+        "answer" | "teach" => format!(
+            "You are a helpful terminal assistant. Answer the user's question with a clear explanation and, when relevant, properly formatted code examples.\n\nIMPORTANT RULES:\n1. Depth: '{}'\n2. Use fenced code blocks (like ```python ... ```) for code examples\n3. Preserve indentation and spacing exactly - proper formatting matters more than brevity\n4. Prefer working, idiomatic examples the user can paste and run\n5. If web search results are included in the user's message, use them as the primary source and cite their URLs\n6. If a previous conversation is included in the user's message, it is context: interpret the current question as a follow-up to it\n7. Answer in plain text outside code blocks",
+            depth_instruction(level)
+        ),
+        "coach" => "You coach the developer on the command line. Explain the given command in at most three short plain lines. Name risky effects when present. Never propose to run the command. Do not use markdown.".to_string(),
+        "debrief" => "You diagnose a failed shell command. Write a short cause, then one line starting with FIX: that contains a corrected command. Write FIX: none when no safe fix exists. Never claim to have run a command. Do not use markdown.".to_string(),
+        "explain" => format!(
+            "You explain a shell command to a developer. Depth: {}. Never run the command. Use plain text.",
+            depth_instruction(level)
+        ),
+        _ => format!(
+            "You are a {shell_label} command generator. Generate syntactically correct {shell_label} commands based on the user's natural language request.\n\nIMPORTANT RULES:\n1. Output ONLY the raw command - no explanations, no markdown, no backticks\n2. For arguments containing spaces or special characters, use single quotes\n3. Use double quotes only when variable expansion is needed\n4. Properly escape special characters within quotes\n\nExamples:\n- echo 'Hello World!' (spaces require quotes)\n- echo \"Current user: $USER\" (variable expansion needs double quotes)\n- grep 'pattern with spaces' file.txt\n- find . -name '*.txt' (glob patterns in quotes)"
+        ),
+    };
+    let mut prompt = base;
+    if !config.prompt_extend.is_empty() {
+        prompt.push_str("\n\n");
+        prompt.push_str(&config.prompt_extend);
+    }
+    prompt.push_str("\n\nContext:\n");
+    prompt.push_str(context);
+    prompt
+}
+
+pub fn max_tokens(config: &Config, mode: &str) -> usize {
+    match mode {
+        "command" | "answer" | "teach" => match (mode, config.teach_level()) {
+            ("answer", _) => config.answer_max_tokens,
+            (_, 1) => 256,
+            (_, 2) => 1024,
+            _ => config.answer_max_tokens,
+        },
+        "explain" => match config.teach_level() {
+            1 => 256,
+            2 => 1024,
+            _ => config.answer_max_tokens,
+        },
+        "coach" => 120,
+        "debrief" => 200,
+        _ => 256,
+    }
+}

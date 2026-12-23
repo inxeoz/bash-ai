@@ -15,6 +15,57 @@ $ find . -type f -printf '%s %p\n' | sort -nr | head -5
 
 It does not run the command for you. You read it first, edit it if needed, then press Enter.
 
+## Rust single binary (multi-shell)
+
+The Rust implementation in `src/` builds one `bash-ai` binary. It owns all
+query, provider, prompt, context, risk, history, search, and debrief logic.
+Each shell only binds keys to `bash-ai` and puts the returned text on the
+prompt line. The binary never runs a generated command.
+
+```bash
+cargo build --release
+install -m 755 target/release/bash-ai ~/.local/bin/bash-ai
+bash-ai --status
+```
+
+Configuration stays env-var based (`BASH_AI_*` and provider keys).
+
+Core CLI contract:
+
+```text
+bash-ai "query"                                      # generate a command
+bash-ai --mode command --shell zsh "query"           # shell-specific syntax
+bash-ai --mode answer "question"                     # teach / web search
+bash-ai --mode coach --input "ls -la"                # 3-line coaching
+bash-ai --mode explain --input "ls -la" --depth 2    # depth 1 / 2 / 3
+bash-ai --mode debrief --last-command "ls /nope" --exit-code 2
+bash-ai --mode status | --version | --help
+bash-ai --mode note "text" | brief | forget | reset | depth
+bash-ai --stage "query"                             # stage to pending file
+bash-ai --mode pending | pop                         # check or take staged text
+bash-ai --format json "query"                        # machine-readable glue
+```
+
+`--format json` returns `ok`, `mode`, `output`, `risky`, `risk_reason`, `fix`,
+and `staged`. Shell adapters use it to show risk warnings and stage fixes.
+
+### Shell bindings
+
+Each adapter in `shells/` is thin glue around the binary:
+
+- **bash:** source `shells/bash-ai.plugin.bash` from `~/.bashrc`. Keys:
+  `Ctrl-G`, `Ctrl-F`, `Alt-o`, `Alt-e`, `Alt-n`. Works with `ble.sh`.
+- **zsh:** source `shells/bash-ai.plugin.zsh` from `~/.zshrc`. ZLE widgets
+  use `BUFFER`/`CURSOR` and `precmd_functions` for debriefs.
+- **Nushell:** in `config.nu`, run
+  `use /path/to/bash-ai/shells/bash-ai.nu *; bash-ai setup`.
+  Keybindings call `commandline edit`; `pre_prompt` runs debriefs.
+
+Set `BASH_AI_BIN` when `bash-ai` is not in `PATH`.
+
+The original bash implementation (`bash-ai.plugin.bash` and `lib-bash/`)
+remains in the repo for comparison and for the existing bash test suite.
+
 ## Why This Is Different
 
 Most command help breaks your flow: search result, forum thread, copied snippet, little edits, fingers crossed.

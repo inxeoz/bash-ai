@@ -2,7 +2,8 @@
 
 # setup.sh - installs bash-ai:
 #   1. clones the repo (--depth 1) into ~/.config/bash-ai
-#   2. prints the block to paste into ~/.bashrc (never edits your rc file)
+#   2. builds the Rust binary into ~/.config/bash-ai/bin/bash-ai
+#   3. prints shell config blocks to paste (never edits your rc files)
 #
 # Config is just env vars, so there is no config file to generate.
 #
@@ -34,7 +35,7 @@ Options:
   -h, --help                      show help
 
 Examples:
-  ./setup.sh                      # install / update, print the ~/.bashrc block
+  ./setup.sh                      # clone, build Rust binary, print shell blocks
   ./setup.sh --remove             # print the uninstall steps
   ./setup.sh <repo-url> <dir>     # install from a custom URL / location
 HELP_EOF
@@ -54,7 +55,7 @@ say() { printf '\033[1;36m==>\033[0m %s\n' "$*"; }
 # --- 0. Handle --remove --------------------------------------------------
 if [[ "$REMOVE" == true ]]; then
     say "nothing to automate - delete these yourself:"
-    echo "    1. the bash-ai block in $HOME/.bashrc (source line + alias)"
+    echo "    1. the bash-ai block in $HOME/.bashrc (or ~/.zshrc / config.nu)"
     echo "    2. rm -rf $CONFIG_DIR"
     echo "    (older installs also have $CONFIG_DIR/config.sh - delete it too)"
     exit 0
@@ -77,9 +78,21 @@ else
     git clone --depth 1 "$REPO_URL" "$CONFIG_DIR"
 fi
 
-# --- 2. Print the ~/.bashrc block ----------------------------------------
-# Nothing is written to your rc or config: the plugin reads plain env vars,
-# so the block below is the whole configuration.
+# --- 2. Build the Rust binary -------------------------------------------
+say "building the Rust binary..."
+if ! command -v cargo >/dev/null 2>&1; then
+    echo "error: cargo is required. Install Rust from https://rustup.rs" >&2
+    exit 1
+fi
+if ! (cd "$CONFIG_DIR" && cargo build --release --offline >/dev/null 2>&1); then
+    (cd "$CONFIG_DIR" && cargo build --release)
+fi
+mkdir -p "$CONFIG_DIR/bin"
+BUILT_BIN="${CARGO_TARGET_DIR:-$CONFIG_DIR/target}/release/bash-ai"
+install -m 755 "$BUILT_BIN" "$CONFIG_DIR/bin/bash-ai"
+
+# --- 3. Print the shell config blocks -----------------------------------
+# Nothing is written to your rc files: the binary reads plain env vars.
 printf 'Groq API key (gsk-...), or leave empty to set it later: '
 read -r -s api_key || api_key=""
 printf '\n'
@@ -92,57 +105,75 @@ fi
 
 cat <<EOF
 
-# bash-ai - add this block to ~/.bashrc, then: source ~/.bashrc
-#
-# Two ways to generate a command:
-#   1. Type a request and press Ctrl-G     (replaces the line, no prefix needed)
-#   2. ,, query                            (alias -> bash-ai -> Ctrl-G to insert)
-# Normal commands are never intercepted - bash keeps its native display.
-
+# bash-ai - bash / zsh config
+export BASH_AI_BIN="$CONFIG_DIR/bin/bash-ai"
 export BASH_AI_PROVIDER="groq"
-export BASH_AI_GROQ_REASONING_EFFORT="low"  # gpt-oss burns the token budget on hidden reasoning otherwise
+export BASH_AI_GROQ_REASONING_EFFORT="low"
 $key_line
-
-alias ,,='bash-ai '
 
 # Optional extras
 # export BASH_AI_PROMPT_EXTEND="Prefer rg over grep, fd over find, bat over cat."
 # export BASH_AI_HINTS="errors"       # debrief on failed commands
 # export BASH_AI_TEACH_LEVEL="1"      # 1 hint | 2 breakdown | 3 full
 # export BASH_AI_LOCAL_DOCS="1"       # use local --help and man first
-# Keys: Alt-o coach, Alt-e explain/expand debrief, Alt-n cycle depth
 
-source "$CONFIG_DIR/bash-ai.plugin.bash"
+### bash: append to ~/.bashrc, then: source ~/.bashrc
+alias ,,='bash-ai '
+source "$CONFIG_DIR/shells/bash-ai.plugin.bash"
+
+### zsh: append to ~/.zshrc, then: source ~/.zshrc
+# source "$CONFIG_DIR/shells/bash-ai.plugin.zsh"
+
+### Nushell: append to config.nu, then restart Nushell
+# \$env.BASH_AI_BIN = "$CONFIG_DIR/bin/bash-ai"
+# \$env.BASH_AI_PROVIDER = "groq"
+# \$env.GROQ_API_KEY = "gsk-..."  # TODO: paste your key
+# use "$CONFIG_DIR/shells/bash-ai.nu" *
+# bash-ai setup
 
 EOF
 
-# --- 3. Verify setup ----------------------------------------------------
+# --- 4. Verify setup ----------------------------------------------------
 say "verifying setup..."
 
-# dependencies
-for cmd in curl bash perl; do
+for cmd in cargo bash perl; do
     if command -v "$cmd" >/dev/null 2>&1; then
         echo "  ✓ $cmd found"
     else
         echo "  ✗ $cmd missing"
     fi
 done || true
-if command -v jq >/dev/null 2>&1; then
-    echo "  ✓ jq found (optional)"
+for cmd in jq nu; do
+    if command -v "$cmd" >/dev/null 2>&1; then
+        echo "  · $cmd found (optional)"
+    else
+        echo "  · $cmd not found (optional)"
+    fi
+done || true
+
+if "$CONFIG_DIR/bin/bash-ai" --version >/dev/null 2>&1; then
+    echo "  ✓ binary runs ($("$CONFIG_DIR/bin/bash-ai" --version))"
 else
-    echo "  · jq not found (optional)"
+    echo "  ✗ binary failed to run"
 fi || true
 
-# plugin loads
-if bash -c "source \"$CONFIG_DIR/bash-ai.plugin.bash\" && _bash_ai_validate_config" >/dev/null 2>&1; then
-    echo "  ✓ plugin loads"
+if bash -c "source \"$CONFIG_DIR/shells/bash-ai.plugin.bash\"" >/dev/null 2>&1; then
+    echo "  ✓ bash adapter loads"
 else
-    echo "  ✗ plugin failed to load or config invalid" || true
+    echo "  ✗ bash adapter failed to load"
 fi || true
 
-[[ -n "$api_key" ]] || echo "  ! no API key given - set GROQ_API_KEY in ~/.bashrc"
+if command -v nu >/dev/null 2>&1; then
+    if BASH_AI_BIN="$CONFIG_DIR/bin/bash-ai" nu -c "use \"$CONFIG_DIR/shells/bash-ai.nu\" *" >/dev/null 2>&1; then
+        echo "  ✓ Nushell module parses"
+    else
+        echo "  ✗ Nushell module failed to parse"
+    fi
+fi || true
 
-echo '  next: paste the block into ~/.bashrc, then: source ~/.bashrc'
+[[ -n "$api_key" ]] || echo "  ! no API key given - set GROQ_API_KEY in your shell config"
+
+echo '  next: paste the block into your shell config, then reload it'
 echo '        bash-ai --status              # verify configuration'
 echo '        bash-ai "list files by size"  # Ctrl-G inserts it'
 echo '        see all-examples.md for step-by-step tests'

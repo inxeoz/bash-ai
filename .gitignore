@@ -1,4 +1,5 @@
 .npm
+/target
 # written by the default install (the clone lives at ~/.config/bash-ai)
 conversation.log
 
