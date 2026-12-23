@@ -180,5 +180,4 @@ export def --env "bash-ai setup" [] {
             $env.config.hooks.pre_prompt = ($hooks | append "bash-ai-precmd")
         }
     }
-    print 'bash-ai: bindings installed (Ctrl-G, Ctrl-F, Alt-o, Alt-e, Alt-n)'
 }
