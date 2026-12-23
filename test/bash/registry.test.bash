@@ -67,7 +67,7 @@ test_unknown_provider_is_rejected_by_dispatch() {
     result=$?
 
     assert_equals "$result" "1"
-    assert_contains "$output" "no query implementation"
+    assert_contains "$output" "Invalid provider 'bogus'"
     teardown_test_env
 }
 

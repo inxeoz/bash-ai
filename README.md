@@ -23,7 +23,7 @@ Each shell only binds keys to `bash-ai` and puts the returned text on the
 prompt line. The binary never runs a generated command.
 
 The repo also ships a stripped Linux x86-64 release binary at `bin/bash-ai`.
-`setup.sh` installs that file when present, and builds with `cargo` otherwise.
+`scripts/setup.sh` installs that file when present, and builds with `cargo` otherwise.
 
 ```bash
 # Use the committed release binary
@@ -74,6 +74,19 @@ Set `BASH_AI_BIN` when `bash-ai` is not in `PATH`.
 The original bash implementation (`bash-ai.plugin.bash` and `lib-bash/`)
 remains in the repo for comparison and for the existing bash test suite.
 
+### Project layout
+
+| Path | Contents |
+| --- | --- |
+| `src/`, `Cargo.toml` | Rust binary: CLI, providers, prompt, risk, search, context |
+| `bin/bash-ai` | Committed stripped Linux x86-64 release binary |
+| `shells/` | Bash, zsh, and Nushell adapters |
+| `scripts/setup.sh` | Installer: clones the repo, installs the binary, prints shell config |
+| `scripts/run-tests-bash.sh`, `scripts/run-examples.sh` | Bash test runner and offline self-check |
+| `bash-ai.plugin.bash`, `lib-bash/` | Legacy bash implementation |
+| `test/rust/`, `test/bash/` | Rust integration tests and bash unit tests |
+| `docs/` | ADRs, [Configuration](docs/configuration.md), [Examples](docs/all-examples.md), [Glossary](docs/GLOSSARY.md) |
+
 ## Why This Is Different
 
 Most command help breaks your flow: search result, forum thread, copied snippet, little edits, fingers crossed.
@@ -87,7 +100,7 @@ It is also small by design: bash plus `curl` and `perl`, no Node runtime, no Pyt
 1. Run the installer. It clones into `~/.config/bash-ai`, asks for your API key, and prints a block to paste. It does not edit `~/.bashrc`.
 
    ```bash
-   ./setup.sh
+   scripts/setup.sh
    ```
 
 2. Paste the printed block into `~/.bashrc`, then reload:
@@ -116,7 +129,7 @@ alias ,,='bash-ai '
 source ~/path/to/bash-ai.plugin.bash
 ```
 
-There is no config file. `bash-ai` reads plain env vars, so `~/.bashrc` is the config. Keep API keys out of public dotfiles.
+`bash-ai` reads plain env vars, so `~/.bashrc` is the config. See [Configuration](docs/configuration.md) for Nushell, systemd `environment.d`, and the full variable list. Keep API keys out of public dotfiles.
 
 ### Quick start
 
@@ -129,7 +142,7 @@ After `source ~/.bashrc`, try these in order:
 5. Run `bash-ai note "this project uses make test"`, then `bash-ai brief`, then `bash-ai forget`.
 6. Run `ls /no-such-path-xyz`. A short debrief prints and stages a fix. Press `Ctrl-G` on an empty prompt to insert it. Read it before you press `Enter`.
 
-Run `./run-examples.sh` for 12 offline helping-hand checks, `./run-tests-bash.sh` for the unit tests, or see `all-examples.md` for step-by-step offline and live examples.
+Run `scripts/run-examples.sh` for 12 offline helping-hand checks, `scripts/run-tests-bash.sh` for the unit tests, or see `docs/all-examples.md` for step-by-step offline and live examples.
 
 ### ble.sh users
 
@@ -186,7 +199,7 @@ Prompts typed before `Ctrl-G`/`Ctrl-F` are saved as commented history entries vi
 * **Teach mode:** `Ctrl-F` prints local docs, web search + fenced code (Gemini `googleSearch` or DuckDuckGo→Bing) + `bash-ai-answer`, depth levels 1 / 2 / 3, conversation `BASH_AI_CONVERSATION_TURNS=6`, markdown via `glow/mdcat/bat`
 * **Helping hand:** `Alt-o` coaches on the current line; `Alt-e` explains a command or expands the last debrief; `Alt-n` cycles teach depth; failed commands print a short debrief and stage a fix for `Ctrl-G`
 * **Safety:** risky `rm -rf /`, `mkfs`, `dd of=/dev/sda`, fork bomb etc → `Continue? [y/N]`; `curl -sN --connect-timeout 5 --max-time 60 --retry 2` + atomic `pending` + streaming
-* **Config:** env vars only — set `BASH_AI_*` / `GROQ_API_KEY` in `~/.bashrc` before sourcing the plugin; unset vars fall back to built-in defaults; `setup.sh --remove` prints uninstall steps; `bash-ai --status` / `--version`
+* **Config:** env vars only — set `BASH_AI_*` / `GROQ_API_KEY` in `~/.bashrc` before sourcing the plugin; unset vars fall back to built-in defaults; `scripts/setup.sh --remove` prints uninstall steps; `bash-ai --status` / `--version`
 * **Context:** `pwd` + files + `node/rust/python` detection + `git branch/status` + `OS` sent with query
 
 
@@ -240,79 +253,25 @@ For OpenAI-compatible APIs, `lib-bash/providers/common.bash` provides
 
 ## Configuration
 
-Everything is an env var in `~/.bashrc`, set before the `source` line. Anything you leave unset falls back to the default in `lib-bash/config.bash`; `bash-ai --status` prints what the plugin ended up with.
+`bash-ai` uses environment variables only. See [Configuration](docs/configuration.md)
+for bash, zsh, Nushell, systemd `environment.d`, and the full variable list.
 
-### Ready-to-paste config
-
-Set only your provider and key. The other lines are optional:
+Minimal setup:
 
 ```bash
 export BASH_AI_PROVIDER="groq"
 export GROQ_API_KEY="gsk-..."
-
-# Optional helping hand settings (shown with their defaults)
-export BASH_AI_COACH_KEY="\eo"          # Alt-o coaching
-export BASH_AI_EXPLAIN_KEY="\ee"        # Alt-e explain / expand debrief
-export BASH_AI_DEPTH_KEY="\en"          # Alt-n cycle teach depth
-export BASH_AI_HINTS="errors"           # off | errors | ambient (reserved)
-export BASH_AI_TEACH_LEVEL="1"          # 1 hint | 2 breakdown | 3 full
-export BASH_AI_LOCAL_DOCS="1"           # 1 uses local --help and man first
-export BASH_AI_SEARCH_BACKEND="auto"    # auto | gemini | ddg | off
-
 alias ,,='bash-ai '
-source "$HOME/.config/bash-ai/bash-ai.plugin.bash"
+source "$HOME/.config/bash-ai/shells/bash-ai.plugin.bash"
 ```
 
-### Provider config
-
-Switch providers with `BASH_AI_PROVIDER`:
+Switch providers with `BASH_AI_PROVIDER` and the matching key variable:
 
 ```bash
 export BASH_AI_PROVIDER="openai"
 export OPENAI_API_KEY="your-key-here"
-```
-
-Any OpenAI-compatible endpoint works via the `openai` provider (or alias `openai-compatible`):
-
-```bash
-# LM Studio
-export BASH_AI_PROVIDER="openai-compatible"
 export BASH_AI_OPENAI_URL="http://localhost:1234/v1/chat/completions"
 export BASH_AI_OPENAI_MODEL="your-model"
-
-# vLLM / LiteLLM / Groq (via openai) / custom proxy
-export BASH_AI_OPENAI_URL="https://proxy.example.com/v1/chat/completions"
-export BASH_AI_OPENAI_API_KEY="sk-..."
 ```
 
-Add command preferences without replacing the built-in quoting rules:
-
-```bash
-export BASH_AI_PROMPT_EXTEND="Prefer rg over grep, fd over find, and bat over cat."
-```
-
-Teach mode options:
-
-```bash
-export BASH_AI_SEARCH_BACKEND="auto"          # auto | gemini | ddg | off
-export BASH_AI_SEARCH_MAX_RESULTS="5"
-export BASH_AI_ANSWER_MAX_TOKENS="4096"
-export BASH_AI_ANSWER_KEY="\C-t"              # rebind if you use Ctrl-F for forward-char
-export BASH_AI_MARKDOWN_RENDERER="auto"       # auto | off | glow | mdcat | bat
-export BASH_AI_MARKDOWN_THEME="auto"          # auto | light | dark
-export BASH_AI_CONVERSATION_TURNS="6"         # 0 disables
-```
-
-Helping hand options:
-
-```bash
-export BASH_AI_COACH_KEY="\eo"                # Alt-o coaching
-export BASH_AI_EXPLAIN_KEY="\ee"              # Alt-e explain / expand debrief
-export BASH_AI_DEPTH_KEY="\en"                # Alt-n cycle teach depth
-export BASH_AI_HINTS="errors"                 # off | errors | ambient (reserved)
-export BASH_AI_TEACH_LEVEL="1"                # 1 | 2 | 3
-export BASH_AI_DEBRIEF_TIMEOUT="5"            # seconds
-export BASH_AI_LOCAL_DOCS="1"                 # 0 disables local grounding
-export BASH_AI_BRIEF_FILE="$HOME/.config/bash-ai/brief.md"
-export BASH_AI_CURL_MAX_TIME="60"             # seconds, used by _bash_ai_curl
-```
+Run `bash-ai --status` to print the resolved configuration.

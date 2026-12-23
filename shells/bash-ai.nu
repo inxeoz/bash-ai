@@ -72,7 +72,6 @@ export def "bash-ai-trigger" [] {
         }
         return
     }
-    ai-print-warning $line
     let res = (ai-call $line --mode command)
     if ($res.ok? | default false) and $res.output != null and ($res.output | str length) > 0 {
         if ($res.risky? | default false) {
@@ -98,7 +97,6 @@ export def "bash-ai-answer" [] {
         ai-print-warning 'Type a question and press Ctrl-F to search the web'
         return
     }
-    ai-print-warning $line
     let out = (ai-call $line --mode answer --format text)
     print $out
     commandline edit -r ""

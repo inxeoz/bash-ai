@@ -7,7 +7,7 @@ bash-ai never runs a command for you. You read the suggestion and press `Enter` 
 ## Start here
 
 ```bash
-cd /home/inxeoz/Work/2026-12-21-inxeoz-bash-ai
+cd /path/to/bash-ai
 source ./bash-ai.plugin.bash
 bash-ai --status
 ```
@@ -152,15 +152,15 @@ If a key fails to bind, bash-ai prints `bash-ai: Warning: key binding for ... fa
 **Way to work:** run the self-checks in order.
 
 ```bash
-./run-examples.sh          # 12 offline helping-hand checks, no API call
-./run-tests-bash.sh        # 282 unit tests
+scripts/run-examples.sh    # 12 offline helping-hand checks, no API call
+scripts/run-tests-bash.sh  # 282 unit tests
 bash -n bash-ai.plugin.bash
 bash-ai --status
 ```
 
 **Expected:** `12 passed, 0 failed`, `282 passed, 0 failed`, no syntax error, and the status line shows your config.
 
-`run-examples.sh` sources the updated plugin, uses a mock provider, and cleans up its temp files. It never calls the real provider and never runs a generated command.
+`scripts/run-examples.sh` sources the updated plugin, uses a mock provider, and cleans up its temp files. It never calls the real provider and never runs a generated command.
 
 ---
 
@@ -169,7 +169,7 @@ bash-ai --status
 **Way to work:** start with this harness block **in the same shell** before any manual check. It replaces only the provider call, so brief injection and mode dispatch still run.
 
 ```bash
-cd /home/inxeoz/Work/2026-12-21-inxeoz-bash-ai
+cd /path/to/bash-ai
 source ./bash-ai.plugin.bash
 export BASH_AI_PROVIDER="custom"
 export BASH_AI_SEARCH_BACKEND="off"
@@ -192,7 +192,7 @@ echo "HARNESS_READY=${MOCK_STATE:+yes}"
 
 **Expected:** `HARNESS_READY=yes`. If `HARNESS_READY` is empty, stop and run this block. If you skip it, `bash-ai note ...` goes to the real provider as a natural language query.
 
-Now run the checks below. They match the `C1`–`C12` labels printed by `./run-examples.sh`.
+Now run the checks below. They match the `C1`–`C12` labels printed by `scripts/run-examples.sh`.
 
 ### C1 — Need: my notes stay private in the brief
 
@@ -376,5 +376,5 @@ rm -f "$BASH_AI_BRIEF_FILE" "$BASH_AI_PENDING_FILE" "$BASH_AI_CONVERSATION_FILE"
 | No automatic debrief | `BASH_AI_HINTS=off`, or provider timed out | Use `BASH_AI_HINTS=errors`, or press `Alt-e` / run `bash-ai debrief`. |
 | `what is ls` explained as a shell command | Used `Alt-o` for a question | Use `Ctrl-F` for questions; `Alt-o` explains literal commands. |
 | `Ctrl-F` reply is too short | `BASH_AI_TEACH_LEVEL=1` | Press `Alt-n` or set `BASH_AI_TEACH_LEVEL=3`. |
-| `bash-ai note ...` generated a command | Manual harness not loaded | Run `./run-examples.sh`, or run the harness block in section 10 first. |
+| `bash-ai note ...` generated a command | Manual harness not loaded | Run `scripts/run-examples.sh`, or run the harness block in section 10 first. |
 | `API Error: Invalid API Key` | `GROQ_API_KEY` replaced or unset | Restore your real key and reload `~/.bashrc`. |

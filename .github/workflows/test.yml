@@ -115,8 +115,8 @@ jobs:
 
     - name: Run test suite
       run: |
-        chmod +x run-tests-bash.sh
-        ./run-tests-bash.sh
+        chmod +x scripts/run-tests-bash.sh
+        ./scripts/run-tests-bash.sh
 
   lint:
     runs-on: ubuntu-latest

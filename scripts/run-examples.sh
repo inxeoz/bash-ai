@@ -2,7 +2,7 @@
 # Offline self-check for bash-ai. Runs all 12 helping-hand examples with a
 # mock provider. No API key, no network, no command execution from suggestions.
 
-cd "$(dirname "${BASH_SOURCE[0]}")" || exit 1
+cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 source ./bash-ai.plugin.bash
 
 export BASH_AI_PROVIDER="custom"

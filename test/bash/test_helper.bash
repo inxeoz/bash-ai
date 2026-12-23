@@ -5,7 +5,7 @@
 export BASH_AI_TEST_MODE=1
 # Normalize through pwd so the ../ in provider-test paths can't break dirname
 TEST_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PLUGIN_DIR="$(dirname "$TEST_DIR")"
+PLUGIN_DIR="$(cd "$TEST_DIR/../.." && pwd)"
 
 # Mock functions storage
 declare -A MOCKED_COMMANDS

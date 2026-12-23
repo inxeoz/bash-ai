@@ -52,7 +52,9 @@ run_test_file() {
 
 # Main function
 main() {
-    local test_dir="${1:-tests-bash}"
+    local root_dir
+    root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+    local test_dir="${1:-$root_dir/test/bash}"
 
     echo -e "${BLUE}Running bash-ai tests...${NC}"
     echo ""

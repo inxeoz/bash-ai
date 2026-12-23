@@ -7,7 +7,7 @@
 #
 # Config is just env vars, so there is no config file to generate.
 #
-# Usage: ./setup.sh [options] [repo-url] [install-dir]
+# Usage: scripts/setup.sh [options] [repo-url] [install-dir]
 #   repo-url     git URL to clone (default: this repo's origin)
 #   install-dir  where the repo is cloned (default: ~/.config/bash-ai)
 #
@@ -28,16 +28,16 @@ while [[ $# -gt 0 ]]; do
             REMOVE=true; shift ;;
         -h|--help)
             cat <<'HELP_EOF'
-Usage: ./setup.sh [options] [repo-url] [install-dir]
+Usage: scripts/setup.sh [options] [repo-url] [install-dir]
 
 Options:
       --remove, --uninstall       print what to delete to uninstall
   -h, --help                      show help
 
 Examples:
-  ./setup.sh                      # clone, build Rust binary, print shell blocks
-  ./setup.sh --remove             # print the uninstall steps
-  ./setup.sh <repo-url> <dir>     # install from a custom URL / location
+  scripts/setup.sh                # clone, build Rust binary, print shell blocks
+  scripts/setup.sh --remove       # print the uninstall steps
+  scripts/setup.sh <repo-url> <dir> # install from a custom URL / location
 HELP_EOF
             exit 0
             ;;
@@ -185,4 +185,4 @@ fi || true
 echo '  next: paste the block into your shell config, then reload it'
 echo '        bash-ai --status              # verify configuration'
 echo '        bash-ai "list files by size"  # Ctrl-G inserts it'
-echo '        see all-examples.md for step-by-step tests'
+echo '        see docs/all-examples.md for step-by-step tests'

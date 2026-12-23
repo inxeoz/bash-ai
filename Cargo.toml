@@ -9,6 +9,10 @@ license = "MIT"
 name = "bash-ai"
 path = "src/main.rs"
 
+[[test]]
+name = "cli"
+path = "test/rust/cli.rs"
+
 [dependencies]
 anyhow = "1.0"
 base64 = "0.22"

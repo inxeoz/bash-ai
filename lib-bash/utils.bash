@@ -27,11 +27,12 @@ _bash_ai_query() {
     local mode="${2:-command}"
     local backend=""
 
-    # Bad config is reported here, not at every shell startup
-    if [[ -n "${_bash_ai_config_err:-}" ]]; then
+    # Validate at query time so changes to BASH_AI_PROVIDER or API keys take
+    # effect without re-sourcing the plugin, and report errors only on use.
+    _bash_ai_config_err="$(_bash_ai_validate_config 2>&1)" || {
         printf '%s\n' "$_bash_ai_config_err"
         return 1
-    fi
+    }
 
     # Answer mode: feed back previous Q/A turns so follow-up questions
     # keep conversation context, and prepend web search results to the
