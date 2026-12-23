@@ -22,9 +22,17 @@ query, provider, prompt, context, risk, history, search, and debrief logic.
 Each shell only binds keys to `bash-ai` and puts the returned text on the
 prompt line. The binary never runs a generated command.
 
+The repo also ships a stripped Linux x86-64 release binary at `bin/bash-ai`.
+`setup.sh` installs that file when present, and builds with `cargo` otherwise.
+
 ```bash
+# Use the committed release binary
+install -m 755 bin/bash-ai ~/.local/bin/bash-ai
+
+# Or build from source
 cargo build --release
 install -m 755 target/release/bash-ai ~/.local/bin/bash-ai
+
 bash-ai --status
 ```
 

@@ -2,7 +2,7 @@
 
 # setup.sh - installs bash-ai:
 #   1. clones the repo (--depth 1) into ~/.config/bash-ai
-#   2. builds the Rust binary into ~/.config/bash-ai/bin/bash-ai
+#   2. installs the release binary into ~/.config/bash-ai/bin/bash-ai (or builds it)
 #   3. prints shell config blocks to paste (never edits your rc files)
 #
 # Config is just env vars, so there is no config file to generate.
@@ -78,18 +78,27 @@ else
     git clone --depth 1 "$REPO_URL" "$CONFIG_DIR"
 fi
 
-# --- 2. Build the Rust binary -------------------------------------------
-say "building the Rust binary..."
-if ! command -v cargo >/dev/null 2>&1; then
-    echo "error: cargo is required. Install Rust from https://rustup.rs" >&2
-    exit 1
-fi
-if ! (cd "$CONFIG_DIR" && cargo build --release --offline >/dev/null 2>&1); then
-    (cd "$CONFIG_DIR" && cargo build --release)
-fi
+# --- 2. Install the Rust binary -----------------------------------------
+# The repo ships a Linux x86-64 release binary at bin/bash-ai. Build from
+# source when that file is absent (for example on another architecture).
 mkdir -p "$CONFIG_DIR/bin"
-BUILT_BIN="${CARGO_TARGET_DIR:-$CONFIG_DIR/target}/release/bash-ai"
-install -m 755 "$BUILT_BIN" "$CONFIG_DIR/bin/bash-ai"
+if [[ -x "$CONFIG_DIR/bin/bash-ai" ]]; then
+    say "using the release binary in $CONFIG_DIR/bin/bash-ai"
+elif [[ -f "$CONFIG_DIR/bin/bash-ai" ]]; then
+    chmod 755 "$CONFIG_DIR/bin/bash-ai"
+    say "using the release binary in $CONFIG_DIR/bin/bash-ai"
+else
+    say "building the Rust binary..."
+    if ! command -v cargo >/dev/null 2>&1; then
+        echo "error: cargo is required when no release binary is present. Install Rust from https://rustup.rs" >&2
+        exit 1
+    fi
+    if ! (cd "$CONFIG_DIR" && cargo build --release --offline >/dev/null 2>&1); then
+        (cd "$CONFIG_DIR" && cargo build --release)
+    fi
+    BUILT_BIN="${CARGO_TARGET_DIR:-$CONFIG_DIR/target}/release/bash-ai"
+    install -m 755 "$BUILT_BIN" "$CONFIG_DIR/bin/bash-ai"
+fi
 
 # --- 3. Print the shell config blocks -----------------------------------
 # Nothing is written to your rc files: the binary reads plain env vars.
@@ -136,14 +145,14 @@ EOF
 # --- 4. Verify setup ----------------------------------------------------
 say "verifying setup..."
 
-for cmd in cargo bash perl; do
+for cmd in bash perl; do
     if command -v "$cmd" >/dev/null 2>&1; then
         echo "  ✓ $cmd found"
     else
         echo "  ✗ $cmd missing"
     fi
 done || true
-for cmd in jq nu; do
+for cmd in cargo jq nu; do
     if command -v "$cmd" >/dev/null 2>&1; then
         echo "  · $cmd found (optional)"
     else
