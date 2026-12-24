@@ -8,8 +8,28 @@ bash-ai is a shell helper that turns natural language into commands and teaches 
 The role of bash-ai: it observes the shell, explains, and stages commands, but never runs a command on its own.
 _Avoid_: Agent, task runner, copilot, autonomous assistant
 
+**Assistant mode**:
+The mode that reads terminal context through read-only tools and answers with text and one suggested command.
+_Avoid_: Agent mode, autonomous assistant
+
+**Terminal log**:
+The ordered record of commands that finished in the shell.
+_Avoid_: Session history, chat history
+
+**Terminal record**:
+The saved data for one finished command. An interactive command has metadata only.
+_Avoid_: Log entry, command event
+
+**Interactive command**:
+A command that needs a terminal and has no captured output in the terminal log.
+_Avoid_: Full-screen program, TUI program
+
+**Suggested command**:
+The command extracted from an assistant answer before staging.
+_Avoid_: Generated fix, automatic action
+
 **Staged command**:
-A command placed on the prompt line for the developer to examine, edit, and run with Enter.
+A command held in the pending file for the developer to insert on the prompt line with Ctrl+G, examine, edit, and run with Enter.
 _Avoid_: Executed step, automatic action
 
 **Coaching**:

@@ -18,6 +18,8 @@ pub enum Mode {
     Depth,
     Pending,
     Pop,
+    Assistant,
+    TerminalRecord,
 }
 
 impl Mode {
@@ -38,6 +40,8 @@ impl Mode {
             Mode::Depth => "depth",
             Mode::Pending => "pending",
             Mode::Pop => "pop",
+            Mode::Assistant => "assistant",
+            Mode::TerminalRecord => "terminal-record",
         }
     }
 
@@ -58,6 +62,8 @@ impl Mode {
             "depth" => Some(Mode::Depth),
             "pending" | "staged" => Some(Mode::Pending),
             "pop" => Some(Mode::Pop),
+            "assistant" => Some(Mode::Assistant),
+            "terminal-record" => Some(Mode::TerminalRecord),
             _ => None,
         }
     }

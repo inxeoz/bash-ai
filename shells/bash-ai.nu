@@ -36,6 +36,132 @@ def ai-call [
     if $format == "json" { $out | from json } else { $out }
 }
 
+def ai-mask [text: string]: nothing -> string {
+    $text
+    | str replace --all --regex '(?i)(Bearer\s+)[A-Za-z0-9._\-]+' '$1***REDACTED***'
+    | str replace --all --regex '\b((?:gsk|sk-ant|sk|xai|pk)[_-])[A-Za-z0-9_\-]{6,}' '$1***REDACTED***'
+    | str replace --all --regex '(?i)\b([A-Za-z_][A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD)\s*=\s*)([^\s;]+)' '$1***REDACTED***'
+}
+
+def ai-terminal-interactive [name: string]: nothing -> bool {
+    let extra = ($env.BASH_AI_TERMINAL_INTERACTIVE? | default "" | str trim | split row --regex '\s+' | where {|x| $x != "" })
+    let list = (['less' 'more' 'vim' 'vi' 'nvim' 'nano' 'fzf' 'htop' 'top' 'tmux' 'ssh'] | append $extra)
+    $name in $list
+}
+
+def ai-terminal-program [cmd: string]: nothing -> string {
+    let words = ($cmd | str trim | split row --regex '\s+' | where {|w| $w != "" })
+    mut idx = 0
+    while $idx < ($words | length) {
+        let w = ($words | get $idx)
+        if ($w =~ '^[A-Za-z_][A-Za-z0-9_]*=') or (['sudo' 'command' 'time' 'env'] | any {|p| $p == $w }) {
+            $idx = $idx + 1
+            continue
+        }
+        return ($w | str replace --regex '^.*/' '')
+    }
+    ""
+}
+
+# Ctrl-K: ask the assistant (read-only tools) and clear the prompt line.
+export def "bash-ai-assistant" [] {
+    let line = (commandline)
+    let res = (ai-call --mode assistant --format json --stage --input $line)
+    let text = if ($res.rendered? | default null) != null { $res.rendered } else { $res.output? | default "" }
+    print $"\n-------------------------------\n($text)"
+    let warning = ($res.warning? | default "")
+    if ($warning | str length) > 0 {
+        print $"\x1b[33m($warning)\x1b[0m"
+    }
+    print "-------------------------------\n"
+    commandline edit -r ""
+}
+
+def ai-history-entry [] {
+    try { history | last 1 | get 0? | default null } catch { null }
+}
+
+def ai-history-key [entry: any]: nothing -> string {
+    let cols = ($entry | columns)
+    if ("start_timestamp" in $cols) {
+        $"ts:($entry.start_timestamp | into int)"
+    } else if ("index" in $cols) {
+        $"idx:($entry.index)"
+    } else {
+        $"cmd:($entry.command)"
+    }
+}
+
+# pre_execution hook: remember cwd before a command runs.
+export def --env "bash-ai-terminal-preexec" [] {
+    if (($env.BASH_AI_TERMINAL_RECORD? | default "1") == "0") { return }
+    $env.BASH_AI_TERMINAL_CWD = $env.PWD
+}
+
+# pre_prompt hook: record the finished command as a terminal record.
+# Plaintext history lags one prompt behind LAST_EXIT_CODE; SQLite history does
+# not. Use the history exit_status when present, or the pending exit code.
+# Hooks cannot capture stdout/stderr; non-interactive records have empty output.
+export def --env "bash-ai-terminal-precmd" [] {
+    if (($env.BASH_AI_TERMINAL_RECORD? | default "1") == "0") { return }
+    let code = ($env.LAST_EXIT_CODE? | default 0 | into int)
+    let entry = (ai-history-entry)
+    if $entry == null {
+        $env.BASH_AI_TERMINAL_PENDING_EXIT = $code
+        if (($env.BASH_AI_TERMINAL_INIT? | default false) == true) {
+            $env.BASH_AI_TERMINAL_INIT = false
+            $env.BASH_AI_TERMINAL_HISTORY_START = ""
+        }
+        return
+    }
+    let cols = ($entry | columns)
+    let has_exit = ("exit_status" in $cols)
+    let pending_exit = if $has_exit {
+        $code
+    } else {
+        let prev = ($env.BASH_AI_TERMINAL_PENDING_EXIT? | default $code | into int)
+        $env.BASH_AI_TERMINAL_PENDING_EXIT = $code
+        $prev
+    }
+    let key = (ai-history-key $entry)
+    if (($env.BASH_AI_TERMINAL_INIT? | default false) == true) {
+        $env.BASH_AI_TERMINAL_INIT = false
+        $env.BASH_AI_TERMINAL_HISTORY_START = $key
+        return
+    }
+    if $key == ($env.BASH_AI_TERMINAL_HISTORY_START? | default "") {
+        return
+    }
+    $env.BASH_AI_TERMINAL_HISTORY_START = $key
+    let cmd = ($entry.command | str trim)
+    if ($cmd == "") or ($cmd | str starts-with "#") or ($cmd | str starts-with "_bash_ai_") or ($cmd | str starts-with "bash-ai") {
+        return
+    }
+    let exit_code = if $has_exit { ($entry.exit_status | into int) } else { $pending_exit }
+    let name = (ai-terminal-program $cmd)
+    let interactive = (ai-terminal-interactive $name)
+    let cwd = if ("cwd" in $cols) and ($entry.cwd | str length) > 0 { $entry.cwd } else { ($env.BASH_AI_TERMINAL_CWD? | default $env.PWD) }
+    let started = if ("start_timestamp" in $cols) {
+        ($entry.start_timestamp | format date "%Y-%m-%dT%H:%M:%SZ")
+    } else {
+        (^date -u +"%Y-%m-%dT%H:%M:%SZ" | str trim)
+    }
+    let rec = {
+        id: 0
+        command: (ai-mask $cmd)
+        command_name: $name
+        exit_code: $exit_code
+        cwd: (ai-mask $cwd)
+        stdout: (if $interactive { null } else { "" })
+        stderr: (if $interactive { null } else { "" })
+        interactive: $interactive
+        started_at: $started
+    }
+    let json = ($rec | to json -r)
+    let bin = (ai-bin)
+    ^$bin --mode terminal-record --input $json out+err> /dev/null
+}
+
 def ai-print-warning [msg: string] {
     print $"\n($msg)"
 }
@@ -65,6 +191,12 @@ export def "bash-ai-trigger" [] {
     if ($line | str trim) == "" {
         let res = (ai-call --mode pop)
         if $res.output != null and ($res.output | str length) > 0 {
+            if ($res.risky? | default false) {
+                ai-print-error $"⚠️  Risky staged command: ($res.output)"
+                if ($res.risk_reason? | default "") != "" {
+                    ai-print-error $"   (($res.risk_reason))"
+                }
+            }
             commandline edit -r $res.output
             commandline set-cursor -e
         } else {
@@ -164,7 +296,9 @@ export def "bash-ai-precmd" [] {
 # Install keybindings and hooks in the current Nushell session.
 export def --env "bash-ai setup" [] {
     let modes = ["emacs" "vi_insert" "helix_insert"]
+    let assistant_key = ($env.BASH_AI_ASSISTANT_KEY? | default "char_k")
     let bindings = [
+        { name: "bash_ai_assistant", modifier: "control", keycode: $assistant_key, mode: $modes, event: { send: "ExecuteHostCommand", cmd: "bash-ai-assistant" } }
         { name: "bash_ai_trigger", modifier: "control", keycode: "char_g", mode: $modes, event: { send: "ExecuteHostCommand", cmd: "bash-ai-trigger" } }
         { name: "bash_ai_answer", modifier: "control", keycode: "char_f", mode: $modes, event: { send: "ExecuteHostCommand", cmd: "bash-ai-answer" } }
         { name: "bash_ai_coach", modifier: "alt", keycode: "char_o", mode: $modes, event: { send: "ExecuteHostCommand", cmd: "bash-ai-coach" } }
@@ -176,6 +310,18 @@ export def --env "bash-ai setup" [] {
         let hooks = ($env.config.hooks.pre_prompt | default [])
         if not ("bash-ai-precmd" in $hooks) {
             $env.config.hooks.pre_prompt = ($hooks | append "bash-ai-precmd")
+        }
+    }
+    if ($env.BASH_AI_TERMINAL_RECORD? | default "1") != "0" {
+        $env.BASH_AI_TERMINAL_INIT = true
+        $env.BASH_AI_TERMINAL_PENDING_EXIT = 0
+        let exec_hooks = ($env.config.hooks.pre_execution | default [])
+        if not ("bash-ai-terminal-preexec" in $exec_hooks) {
+            $env.config.hooks.pre_execution = ($exec_hooks | append "bash-ai-terminal-preexec")
+        }
+        let prompt_hooks = ($env.config.hooks.pre_prompt | default [])
+        if not ("bash-ai-terminal-precmd" in $prompt_hooks) {
+            $env.config.hooks.pre_prompt = ($prompt_hooks | append "bash-ai-terminal-precmd")
         }
     }
 }

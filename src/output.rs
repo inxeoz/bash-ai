@@ -14,6 +14,10 @@ pub struct Outcome {
     pub fix: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub staged: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rendered: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warning: Option<String>,
 }
 
 impl Outcome {

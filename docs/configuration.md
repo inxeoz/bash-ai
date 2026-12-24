@@ -90,9 +90,36 @@ Only processes launched by the systemd user manager inherit these variables.
 | `BASH_AI_PENDING_FILE` | `/tmp/bash-ai-pending` | Staged command file. |
 | `BASH_AI_DEBRIEF_TIMEOUT` | `5` | Debrief request timeout in seconds. |
 | `BASH_AI_CURL_MAX_TIME` | `60` | Provider request timeout in seconds. |
+| `BASH_AI_ASSISTANT_KEY` | `\C-k` | Key for assistant mode. `Ctrl+K` replaces readline kill-to-end-of-line unless you set another key. |
+| `BASH_AI_ASSISTANT_MAX_SECONDS` | `10` | Total ceiling for one assistant call. |
+| `BASH_AI_TERMINAL_LOG` | `~/.config/bash-ai/terminal.jsonl` | Terminal record log (10 MB cap). |
+| `BASH_AI_TERMINAL_CONTEXT_COMMANDS` | `8` | Recent commands included in the assistant context. |
+| `BASH_AI_TERMINAL_OUTPUT_MAX` | `2048` | Maximum bytes per stdout or stderr field in a terminal record. |
+| `BASH_AI_TERMINAL_RECORD` | `1` | `0` disables terminal capture. |
+| `BASH_AI_TERMINAL_INTERACTIVE` | empty | Extra space-separated program names that run with a real TTY and get metadata-only records. |
 
 Bash-only key bindings: `BASH_AI_COACH_KEY` (`\eo`), `BASH_AI_EXPLAIN_KEY`
-(`\ee`), `BASH_AI_DEPTH_KEY` (`\en`), `BASH_AI_ANSWER_KEY` (`\C-f`).
+(`\ee`), `BASH_AI_DEPTH_KEY` (`\en`), `BASH_AI_ANSWER_KEY` (`\C-f`),
+`BASH_AI_ASSISTANT_KEY` (`\C-k`). Zsh uses the same `BASH_AI_*_KEY` values
+and accepts both `^K` and `\C-k`. Nushell uses `BASH_AI_ASSISTANT_KEY` as a
+keycode (`char_k` by default).
+
+## Assistant mode
+
+`Ctrl+K` asks for help with the current terminal state. bash-ai reads the
+recent commands from `BASH_AI_TERMINAL_LOG` and uses six read-only tools:
+`get_command`, `list_commands`, `git_details`, `list_files`, `read_file`, and
+`web_search`. Set `BASH_AI_SEARCH_BACKEND=off` to disable `web_search`.
+bash-ai never runs a command. It prints a Markdown answer and stages one
+suggested command for `Ctrl+G` on an empty line.
+
+Bash and zsh capture stdout and stderr with `tee` streams and a random marker.
+Known interactive programs (`less`, `more`, `vim`, `vi`, `nvim`, `nano`, `fzf`,
+`htop`, `top`, `tmux`, `ssh`, plus `BASH_AI_TERMINAL_INTERACTIVE`) run with a
+real TTY and write `stdout: null` and `stderr: null`. Nushell hooks record
+command metadata only; stdout and stderr stay empty strings there because
+Nushell hooks cannot redirect command output. Nushell writes history one
+prompt late, so the last command before exit is not recorded.
 
 ## Verify
 

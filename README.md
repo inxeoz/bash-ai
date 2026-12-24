@@ -47,6 +47,7 @@ bash-ai --mode answer "question"                     # teach / web search
 bash-ai --mode coach --input "ls -la"                # 3-line coaching
 bash-ai --mode explain --input "ls -la" --depth 2    # depth 1 / 2 / 3
 bash-ai --mode debrief --last-command "ls /nope" --exit-code 2
+bash-ai --mode assistant --input "why did tests fail" --stage --format json
 bash-ai --mode status | --version | --help
 bash-ai --mode note "text" | brief | forget | reset | depth
 bash-ai --stage "query"                             # stage to pending file
@@ -55,19 +56,22 @@ bash-ai --format json "query"                        # machine-readable glue
 ```
 
 `--format json` returns `ok`, `mode`, `output`, `risky`, `risk_reason`, `fix`,
-and `staged`. Shell adapters use it to show risk warnings and stage fixes.
+`staged`, `rendered`, and `warning`. Shell adapters use it to show risk warnings,
+render Markdown, and stage fixes.
 
 ### Shell bindings
 
 Each adapter in `shells/` is thin glue around the binary:
 
 - **bash:** source `shells/bash-ai.plugin.bash` from `~/.bashrc`. Keys:
-  `Ctrl-G`, `Ctrl-F`, `Alt-o`, `Alt-e`, `Alt-n`. Works with `ble.sh`.
+  `Ctrl-G`, `Ctrl-F`, `Ctrl-K`, `Alt-o`, `Alt-e`, `Alt-n`. Works with `ble.sh`.
 - **zsh:** source `shells/bash-ai.plugin.zsh` from `~/.zshrc`. ZLE widgets
-  use `BUFFER`/`CURSOR` and `precmd_functions` for debriefs.
+  use `BUFFER`/`CURSOR`, `preexec`/`precmd` hooks for terminal records, and
+  `precmd_functions` for debriefs.
 - **Nushell:** in `config.nu`, run
   `use /path/to/bash-ai/shells/bash-ai.nu *; bash-ai setup`.
-  Keybindings call `commandline edit`; `pre_prompt` runs debriefs.
+  Keybindings call `commandline edit`; `pre_prompt` and `pre_execution` hooks
+  record command metadata and run debriefs.
 
 Set `BASH_AI_BIN` when `bash-ai` is not in `PATH`.
 
@@ -164,6 +168,21 @@ Type a request on an empty prompt, press `Ctrl-G`. The current line is sent as a
 $ show what is using port 3000   # press Ctrl-G
 $ lsof -i :3000
 ```
+
+### Ctrl-K (assistant mode)
+
+Type a question or request on the prompt line and press `Ctrl-K`. bash-ai reads
+the terminal log (`~/.config/bash-ai/terminal.jsonl`) and uses six read-only
+tools: `get_command`, `list_commands`, `git_details`, `list_files`, `read_file`,
+and `web_search`. It stops after 10 seconds (`BASH_AI_ASSISTANT_MAX_SECONDS`)
+and never runs a command. The answer prints as Markdown; one suggested command
+is staged for `Ctrl+G` on an empty line. If the call times out or gives no
+command, nothing is staged and bash-ai prints a warning.
+
+`Ctrl+K` replaces the readline kill-to-end-of-line key. Set
+`BASH_AI_ASSISTANT_KEY` to another key sequence to keep it. Set
+`BASH_AI_TERMINAL_RECORD=0` to disable terminal capture, or
+`BASH_AI_SEARCH_BACKEND=off` to disable `web_search`.
 
 ### Ctrl-F (teach mode)
 

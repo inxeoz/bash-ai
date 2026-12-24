@@ -35,7 +35,20 @@ pub fn web_search(
     if backend == "off" {
         return None;
     }
-    let http = Http::new(config.curl_max_time, config.curl_retry).ok()?;
+    web_search_with(config, resolved, query, backend, config.curl_max_time)
+}
+
+pub fn web_search_with(
+    config: &Config,
+    resolved: &ResolvedProvider,
+    query: &str,
+    backend: &str,
+    max_time: u64,
+) -> Option<String> {
+    if backend == "off" {
+        return None;
+    }
+    let http = Http::new(max_time, 0).ok()?;
     let result = match backend {
         "gemini" => crate::provider::gemini::grounded_search(
             &http,

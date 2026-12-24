@@ -38,8 +38,30 @@ pub fn system_prompt(config: &Config, context: &str, shell: Shell, mode: &str) -
     prompt
 }
 
+pub fn assistant_prompt(config: &Config, context: &str, shell: Shell) -> String {
+    let shell_label = shell.label();
+    let mut prompt = format!(
+        "You are the bash-ai assistant in a {shell_label} shell. You are a helping hand: you observe, explain, and suggest commands, but never run them.\n\n\
+         RULES:\n\
+         1. All tools are read-only. Never claim to have run a command or changed a file.\n\
+         2. bash-ai never runs a command. Give at most one suggested command for the developer to review, edit, and run themselves.\n\
+         3. Use local tools (list_commands, get_command, git_details, list_files, read_file) before web_search.\n\
+         4. Write a concise Markdown answer, then put the suggested command in a fenced {shell_label} code block or on a COMMAND: line.\n\
+         5. When no command is safe to suggest, give the explanation only.\n\
+         6. Call tools when you need details. Stop calling tools and write the answer when you have enough information."
+    );
+    if !config.prompt_extend.is_empty() {
+        prompt.push_str("\n\n");
+        prompt.push_str(&config.prompt_extend);
+    }
+    prompt.push_str("\n\nContext:\n");
+    prompt.push_str(context);
+    prompt
+}
+
 pub fn max_tokens(config: &Config, mode: &str) -> usize {
     match mode {
+        "assistant" => config.answer_max_tokens.min(2048),
         "command" | "answer" | "teach" => match (mode, config.teach_level()) {
             ("answer", _) => config.answer_max_tokens,
             (_, 1) => 256,

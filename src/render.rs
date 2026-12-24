@@ -34,7 +34,8 @@ pub fn theme(config: &Config) -> &'static str {
     "dark"
 }
 
-pub fn render_markdown(config: &Config, text: &str) {
+/// Render Markdown to a string using the configured renderer, or return the plain text.
+pub fn render_markdown_string(config: &Config, text: &str) -> String {
     let renderer = config.markdown_renderer.as_str();
     let cmd = if renderer == "auto" {
         ["glow", "mdcat", "bat"]
@@ -46,30 +47,42 @@ pub fn render_markdown(config: &Config, text: &str) {
         None
     };
     let Some(bin) = cmd else {
-        print!("{text}");
-        return;
+        return text.to_string();
     };
     let name = bin.file_name().and_then(|s| s.to_str()).unwrap_or("");
     let child = match name {
         "glow" => Command::new(&bin)
             .args(["-s", theme(config), "-"])
             .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
             .spawn(),
-        "mdcat" => Command::new(&bin).stdin(Stdio::piped()).spawn(),
+        "mdcat" => Command::new(&bin)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn(),
         "bat" => Command::new(&bin)
             .args(["--language=markdown", "--style=plain"])
             .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
             .spawn(),
-        _ => Command::new(&bin).stdin(Stdio::piped()).spawn(),
+        _ => Command::new(&bin)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn(),
     };
     if let Ok(mut child) = child {
         if let Some(mut stdin) = child.stdin.take() {
             let _ = stdin.write_all(format!("{text}\n").as_bytes());
         }
-        if child.wait().is_err() {
-            print!("{text}");
+        if let Ok(out) = child.wait_with_output() {
+            if out.status.success() {
+                return String::from_utf8_lossy(&out.stdout).into_owned();
+            }
         }
-    } else {
-        print!("{text}");
     }
+    text.to_string()
+}
+
+pub fn render_markdown(config: &Config, text: &str) {
+    print!("{}", render_markdown_string(config, text));
 }

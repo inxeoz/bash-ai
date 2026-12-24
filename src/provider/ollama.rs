@@ -1,5 +1,5 @@
 use crate::http::Http;
-use crate::provider::QueryRequest;
+use crate::provider::{AssistantTurn, QueryRequest, ToolMessage, ToolQuery};
 use crate::registry::ResolvedProvider;
 use anyhow::{anyhow, bail, Result};
 use serde_json::{json, Value};
@@ -43,4 +43,87 @@ pub fn query(http: &Http, resolved: &ResolvedProvider, req: &QueryRequest) -> Re
         bail!("Ollama Error: {err}");
     }
     bail!("Error: Unable to parse Ollama response")
+}
+
+/// Assistant mode uses `/api/chat`, which supports native tool calls.
+pub fn tool_query(http: &Http, resolved: &ResolvedProvider, req: &ToolQuery) -> Result<AssistantTurn> {
+    let messages: Vec<Value> = req
+        .messages
+        .iter()
+        .map(|m| match m {
+            ToolMessage::User(text) => json!({"role": "user", "content": text}),
+            ToolMessage::Assistant { text, tool_calls } => {
+                let calls: Vec<Value> = tool_calls
+                    .iter()
+                    .map(|c| json!({
+                        "function": {
+                            "name": c.name,
+                            "arguments": c.arguments
+                        }
+                    }))
+                    .collect();
+                json!({"role": "assistant", "content": text, "tool_calls": calls})
+            }
+            ToolMessage::Tool(result) => json!({
+                "role": "tool",
+                "content": result.content
+            }),
+        })
+        .collect();
+    let tools: Vec<Value> = req
+        .tools
+        .iter()
+        .map(|t| json!({
+            "type": "function",
+            "function": {
+                "name": t.name,
+                "description": t.description,
+                "parameters": t.parameters
+            }
+        }))
+        .collect();
+    let mut body = json!({
+        "model": resolved.model,
+        "stream": false,
+        "think": false,
+        "options": {"temperature": 0.3},
+        "tools": tools
+    });
+    body["messages"] = Value::Array(
+        std::iter::once(json!({"role": "system", "content": req.system}))
+            .chain(messages)
+            .collect(),
+    );
+    let headers = [("content-type", "application/json".to_string())];
+    let text = http.post_json(&format!("{}/api/chat", base(resolved)), &headers, &body)?;
+    let v: Value = serde_json::from_str(&text)
+        .map_err(|_| anyhow!("Error: Unable to parse Ollama response"))?;
+    if let Some(err) = v.get("error").and_then(|e| e.as_str()) {
+        bail!("Ollama Error: {err}");
+    }
+    let msg = v
+        .get("message")
+        .ok_or_else(|| anyhow!("Error: Unable to parse Ollama response"))?;
+    let mut turn = AssistantTurn {
+        text: msg.get("content").and_then(|c| c.as_str()).unwrap_or("").to_string(),
+        tool_calls: Vec::new(),
+    };
+    if let Some(calls) = msg.get("tool_calls").and_then(|c| c.as_array()) {
+        for (i, c) in calls.iter().enumerate() {
+            let function = c.get("function");
+            let name = function.and_then(|f| f.get("name")).and_then(|s| s.as_str()).unwrap_or("");
+            if name.is_empty() {
+                continue;
+            }
+            turn.tool_calls.push(crate::provider::ToolCall {
+                id: format!("call_{i}"),
+                name: name.to_string(),
+                arguments: function
+                    .and_then(|f| f.get("arguments"))
+                    .cloned()
+                    .unwrap_or_else(|| json!({})),
+            });
+        }
+    }
+    Ok(turn)
 }

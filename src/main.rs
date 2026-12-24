@@ -15,6 +15,7 @@ mod registry;
 mod render;
 mod risk;
 mod search;
+mod terminal;
 
 use clap::CommandFactory;
 use cli::{Cli, Format};

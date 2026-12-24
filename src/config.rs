@@ -29,6 +29,11 @@ pub struct Config {
     pub custom_command: String,
     pub custom_url: String,
     pub custom_model: String,
+    pub terminal_log: PathBuf,
+    pub terminal_context_commands: usize,
+    pub terminal_output_max: usize,
+    pub assistant_key: String,
+    pub assistant_max_seconds: u64,
     pub no_search: bool,
     pub depth_override: Option<u8>,
 }
@@ -51,7 +56,7 @@ fn env_u64(key: &str, default: u64) -> u64 {
         .unwrap_or(default)
 }
 
-fn config_home() -> PathBuf {
+pub fn config_home() -> PathBuf {
     let base = std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
@@ -104,6 +109,14 @@ impl Config {
             custom_command: env_or("BASH_AI_CUSTOM_COMMAND", ""),
             custom_url: env_or("BASH_AI_CUSTOM_URL", ""),
             custom_model: env_or("BASH_AI_CUSTOM_MODEL", ""),
+            terminal_log: PathBuf::from(env_or(
+                "BASH_AI_TERMINAL_LOG",
+                &home.join("terminal.jsonl").to_string_lossy(),
+            )),
+            terminal_context_commands: env_usize("BASH_AI_TERMINAL_CONTEXT_COMMANDS", 8),
+            terminal_output_max: env_usize("BASH_AI_TERMINAL_OUTPUT_MAX", 2048),
+            assistant_key: env_or("BASH_AI_ASSISTANT_KEY", r"\C-k"),
+            assistant_max_seconds: env_u64("BASH_AI_ASSISTANT_MAX_SECONDS", 10),
             no_search: false,
             depth_override: None,
         }
@@ -210,6 +223,9 @@ impl Config {
         out.push_str(&format!("  hints: {hints}\n"));
         out.push_str(&format!("  teach depth: {}\n", self.teach_level()));
         out.push_str(&format!("  local docs: {}\n", if self.local_docs { 1 } else { 0 }));
+        out.push_str(&format!("  assistant key: {}\n", self.assistant_key));
+        out.push_str(&format!("  assistant max seconds: {}\n", self.assistant_max_seconds));
+        out.push_str(&format!("  terminal log: {}\n", self.terminal_log.display()));
         out
     }
 }
