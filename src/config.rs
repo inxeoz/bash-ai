@@ -89,7 +89,7 @@ impl Config {
                 "BASH_AI_CONVERSATION_FILE",
                 &home.join("conversation.log").to_string_lossy(),
             )),
-            hints: env_or("BASH_AI_HINTS", "errors"),
+            hints: env_or("BASH_AI_HINTS", "off"),
             teach_level: env_usize("BASH_AI_TEACH_LEVEL", 1).clamp(1, 3) as u8,
             debrief_timeout: env_u64("BASH_AI_DEBRIEF_TIMEOUT", 5),
             local_docs: env_or("BASH_AI_LOCAL_DOCS", "1") != "0",
@@ -218,7 +218,7 @@ impl Config {
         }
         let hints = match self.hints.as_str() {
             "off" | "errors" | "ambient" => self.hints.as_str(),
-            _ => "errors",
+            _ => "off",
         };
         out.push_str(&format!("  hints: {hints}\n"));
         out.push_str(&format!("  teach depth: {}\n", self.teach_level()));

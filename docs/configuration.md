@@ -21,21 +21,7 @@ Optional provider settings: `BASH_AI_<PROVIDER>_MODEL`, `BASH_AI_<PROVIDER>_URL`
 
 ## Where to set them
 
-### Bash and zsh
-
-Set variables in `~/.bashrc` or `~/.zshrc` before the plugin `source` line:
-
-```bash
-export BASH_AI_BIN="$HOME/.config/bash-ai/bin/bash-ai"
-export BASH_AI_PROVIDER="groq"
-export GROQ_API_KEY="gsk-..."
-alias ,,='bash-ai '
-source "$HOME/.config/bash-ai/shells/bash-ai.plugin.bash"
-```
-
-Run `source ~/.bashrc` to apply changes.
-
-### Nushell
+### Nushell (default)
 
 Set variables in `~/.config/nushell/config.nu`, then import the module and run
 setup:
@@ -48,10 +34,29 @@ use "/home/you/.config/bash-ai/shells/bash-ai.nu" *
 bash-ai setup
 ```
 
-`bash-ai setup` installs the Ctrl-G, Ctrl-F, Alt-O, Alt-E, and Alt-N bindings
-plus the `pre_prompt` debrief hook. Run it once at the end of `config.nu`.
+`bash-ai setup` installs the Ctrl-G, Ctrl-F, and Ctrl-K bindings, the Alt-o,
+Alt-e, and Alt-n bindings, plus the `pre_prompt` and `pre_execution` hooks.
+Run it once at the end of `config.nu`. Debrief runs once per failed command
+from the terminal record hook; `Ctrl+C` does not replay an old failure.
 Because the module defines a `bash-ai` command, call the raw binary with
 `^$env.BASH_AI_BIN --status` or `bash-ai --mode status`.
+
+### Bash and zsh (optional)
+
+Set variables in `~/.bashrc` or `~/.zshrc` before the plugin `source` line:
+
+```bash
+export BASH_AI_BIN="$HOME/.config/bash-ai/bin/bash-ai"
+export BASH_AI_PROVIDER="groq"
+export GROQ_API_KEY="gsk-..."
+alias ,,='bash-ai '
+source "$HOME/.config/bash-ai/shells/bash-ai.plugin.bash"
+```
+
+Run `source ~/.bashrc` to apply changes. Bash captures stdout and stderr for
+terminal records. Nushell hooks record command metadata only; run
+`bash-ai-capture "<command>"` to print output and save it in a full terminal
+record. The quoted command runs through `sh -c`, so flags and pipes work.
 
 You can load the same `KEY=value` file from both bash and Nushell. Put it at
 `~/.config/environment.d/envvars.conf` with mode `600`, and source or parse it
@@ -77,7 +82,7 @@ Only processes launched by the systemd user manager inherit these variables.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `BASH_AI_HINTS` | `errors` | `off`, `errors`, or `ambient` (reserved). |
+| `BASH_AI_HINTS` | `off` | `off`, `errors`, or `ambient` (reserved). Set `errors` for automatic debriefs. |
 | `BASH_AI_TEACH_LEVEL` | `1` | `1` hint, `2` flag breakdown, `3` full example. |
 | `BASH_AI_LOCAL_DOCS` | `1` | `0` disables `man` / `--help` grounding. |
 | `BASH_AI_SEARCH_BACKEND` | `auto` | `auto`, `gemini`, `ddg`, or `off`. |
@@ -123,6 +128,6 @@ prompt late, so the last command before exit is not recorded.
 
 ## Verify
 
-Run `bash-ai --status` (bash/zsh) or `bash-ai --mode status` (Nushell).
-Expected: your provider, `api_key: ***set`, `hints: errors`, `teach depth: 1`,
+Run `^$env.BASH_AI_BIN --status` (Nushell) or `bash-ai --status` (bash/zsh).
+Expected: your provider, `api_key: ***set`, `hints: off`, `teach depth: 1`,
 and `local docs: 1`.

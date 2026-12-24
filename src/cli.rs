@@ -19,6 +19,7 @@ pub enum Mode {
     Pending,
     Pop,
     Assistant,
+    Terminal,
     TerminalRecord,
 }
 
@@ -41,6 +42,7 @@ impl Mode {
             Mode::Pending => "pending",
             Mode::Pop => "pop",
             Mode::Assistant => "assistant",
+            Mode::Terminal => "terminal",
             Mode::TerminalRecord => "terminal-record",
         }
     }
@@ -63,6 +65,7 @@ impl Mode {
             "pending" | "staged" => Some(Mode::Pending),
             "pop" => Some(Mode::Pop),
             "assistant" => Some(Mode::Assistant),
+            "terminal" => Some(Mode::Terminal),
             "terminal-record" => Some(Mode::TerminalRecord),
             _ => None,
         }
@@ -171,6 +174,18 @@ pub struct Cli {
     #[arg(long)]
     pub pending_file: Option<PathBuf>,
 
+    /// Print the terminal log as a table
+    #[arg(long, alias = "show-current-terminal-structre")]
+    pub show_current_terminal_structure: bool,
+
+    /// Maximum number of terminal records to show (0 shows all)
+    #[arg(long)]
+    pub limit: Option<usize>,
+
+    /// Print full details and captured output of one terminal record by id
+    #[arg(long, value_name = "ID")]
+    pub show_command: Option<u64>,
+
     /// Disable web search for this call
     #[arg(long)]
     pub no_search: bool,
@@ -219,6 +234,9 @@ impl Cli {
         }
         if self.status {
             return Mode::Status;
+        }
+        if self.show_current_terminal_structure || self.show_command.is_some() {
+            return Mode::Terminal;
         }
         self.mode.unwrap_or(Mode::Command)
     }

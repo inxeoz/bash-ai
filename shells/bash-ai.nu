@@ -92,6 +92,58 @@ def ai-history-key [entry: any]: nothing -> string {
     }
 }
 
+# Run an external command, print its output, and save a full terminal record.
+# Usage: bash-ai-capture ls -la
+#        bash-ai-capture sh -c 'ls | head -5'
+export def --env "bash-ai-capture" [
+    command: string
+    ...args: string
+] {
+    let started = (^date -u +"%Y-%m-%dT%H:%M:%SZ" | str trim)
+    let cwd = $env.PWD
+    let bin = (ai-bin)
+    let full = if ($args | is-empty) {
+        $command
+    } else {
+        ([$command ...$args] | each { |a| if ($a | str contains ' ') { $'"($a)"' } else { $a } } | str join ' ')
+    }
+    let name = (ai-terminal-program $full)
+    if (ai-terminal-interactive $name) {
+        ^sh -c $full
+        let code = ($env.LAST_EXIT_CODE? | default 0 | into int)
+        let rec = {
+            id: 0
+            command: (ai-mask $full)
+            command_name: $name
+            exit_code: $code
+            cwd: (ai-mask $cwd)
+            stdout: null
+            stderr: null
+            interactive: true
+            started_at: $started
+        }
+        ^$bin --mode terminal-record --input ($rec | to json -r) out+err> /dev/null
+        $env.LAST_EXIT_CODE = $code
+        return
+    }
+    let result = (^sh -c $full | complete)
+    print -n $result.stdout
+    print -n $result.stderr
+    let rec = {
+        id: 0
+        command: (ai-mask $full)
+        command_name: $name
+        exit_code: $result.exit_code
+        cwd: (ai-mask $cwd)
+        stdout: (ai-mask $result.stdout)
+        stderr: (ai-mask $result.stderr)
+        interactive: false
+        started_at: $started
+    }
+    ^$bin --mode terminal-record --input ($rec | to json -r) out+err> /dev/null
+    $env.LAST_EXIT_CODE = $result.exit_code
+}
+
 # pre_execution hook: remember cwd before a command runs.
 export def --env "bash-ai-terminal-preexec" [] {
     if (($env.BASH_AI_TERMINAL_RECORD? | default "1") == "0") { return }
@@ -134,7 +186,7 @@ export def --env "bash-ai-terminal-precmd" [] {
     }
     $env.BASH_AI_TERMINAL_HISTORY_START = $key
     let cmd = ($entry.command | str trim)
-    if ($cmd == "") or ($cmd | str starts-with "#") or ($cmd | str starts-with "_bash_ai_") or ($cmd | str starts-with "bash-ai") {
+    if ($cmd == "") or ($cmd | str starts-with "#") or ($cmd | str starts-with "_bash_ai_") or ($cmd | str starts-with "bash-ai") or ($cmd | str starts-with "bash-ai-capture") {
         return
     }
     let exit_code = if $has_exit { ($entry.exit_status | into int) } else { $pending_exit }
@@ -160,6 +212,23 @@ export def --env "bash-ai-terminal-precmd" [] {
     let json = ($rec | to json -r)
     let bin = (ai-bin)
     ^$bin --mode terminal-record --input $json out+err> /dev/null
+    if ($exit_code != 0) and (($env.BASH_AI_HINTS? | default "off") == "errors") {
+        let key = $"($cmd)|($exit_code)"
+        if ($env.BASH_AI_DEBRIEF_LAST_KEY? | default "") != $key {
+            $env.BASH_AI_DEBRIEF_LAST_KEY = $key
+            let res = (ai-call --mode debrief --stage --last-command (ai-mask $cmd) --exit-code $exit_code)
+            if ($res.ok? | default false) {
+                if $res.output != null and ($res.output | str trim) != "" {
+                    print $"bash-ai: ($res.output)"
+                }
+                if $res.fix? != null and ($res.fix | str trim) != "" {
+                    print 'bash-ai: fix staged - press Ctrl-G on an empty line to insert'
+                }
+            }
+        }
+    } else if ($exit_code == 0) {
+        $env.BASH_AI_DEBRIEF_LAST_KEY = ""
+    }
 }
 
 def ai-print-warning [msg: string] {
@@ -271,10 +340,10 @@ export def "bash-ai-depth" [] {
 }
 
 # pre_prompt hook: debrief after a failed command and stage a fix.
-export def "bash-ai-precmd" [] {
+export def --env "bash-ai-precmd" [] {
     let code = ($env.LAST_EXIT_CODE? | default 0 | into int)
     if $code == 0 { return }
-    if ($env.BASH_AI_HINTS? | default "errors") != "errors" { return }
+    if ($env.BASH_AI_HINTS? | default "off") != "errors" { return }
     let history = (history | last 1 | get 0.command? | default "")
     if ($history | str trim) == "" or ($history | str starts-with "#") or ($history | str starts-with "bash-ai") {
         return
@@ -306,12 +375,9 @@ export def --env "bash-ai setup" [] {
         { name: "bash_ai_depth", modifier: "alt", keycode: "char_n", mode: $modes, event: { send: "ExecuteHostCommand", cmd: "bash-ai-depth" } }
     ]
     $env.config.keybindings = ($env.config.keybindings | append $bindings)
-    if ($env.BASH_AI_HINTS? | default "errors") != "off" {
-        let hooks = ($env.config.hooks.pre_prompt | default [])
-        if not ("bash-ai-precmd" in $hooks) {
-            $env.config.hooks.pre_prompt = ($hooks | append "bash-ai-precmd")
-        }
-    }
+    # Debrief runs from the terminal record hook, once per failed command.
+    # Remove the legacy debrief hook so Ctrl+C cannot replay an old failure.
+    $env.config.hooks.pre_prompt = ($env.config.hooks.pre_prompt | default [] | where $it != "bash-ai-precmd")
     if ($env.BASH_AI_TERMINAL_RECORD? | default "1") != "0" {
         $env.BASH_AI_TERMINAL_INIT = true
         $env.BASH_AI_TERMINAL_PENDING_EXIT = 0

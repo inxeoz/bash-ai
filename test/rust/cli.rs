@@ -93,6 +93,18 @@ fn version_and_status() {
 }
 
 #[test]
+fn default_hints_are_off() {
+    let out = Command::new(bin())
+        .args(["--mode", "status"])
+        .env_remove("BASH_AI_HINTS")
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(text.contains("hints: off"), "status was: {text}");
+}
+
+#[test]
 fn command_mode_json_risk_stage_and_pop() {
     let (url, server) = mock_openai("rm -rf /");
     let prefix = temp_prefix("cmd");
@@ -455,4 +467,95 @@ fn assistant_tool_loop_anthropic_gemini_and_ollama() {
     assert!(reqs[0].contains("\"tools\""));
     assert!(reqs[1].contains("\"role\":\"tool\""));
     let _ = std::fs::remove_file(prefix.with_extension("pending"));
+}
+
+#[test]
+fn show_current_terminal_structure_table_and_json() {
+    let prefix = temp_prefix("table");
+    let log = prefix.with_extension("jsonl");
+    let mut lines = Vec::new();
+    for i in 1..=4 {
+        lines.push(format!(
+            r#"{{"id":{i},"command":"echo command number {i}","command_name":"echo","exit_code":0,"cwd":"/tmp/work","stdout":"out {i}","stderr":null,"interactive":false,"started_at":"2026-12-24T10:00:0{i}Z"}}"#
+        ));
+    }
+    std::fs::write(&log, lines.join("\n") + "\n").unwrap();
+
+    let out = Command::new(bin())
+        .args(["--show-current-terminal-structure", "--limit", "2"])
+        .env("BASH_AI_TERMINAL_LOG", &log)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(text.contains("ID"));
+    assert!(text.contains("EXIT"));
+    assert!(text.contains("echo command number 3"));
+    assert!(text.contains("echo command number 4"));
+    assert!(!text.contains("echo command number 1"));
+    assert!(text.contains("... (2 more records; use --limit 4)"));
+
+    let out = Command::new(bin())
+        .args(["--show-current-terminal-structre", "--limit", "0", "--format", "json"])
+        .env("BASH_AI_TERMINAL_LOG", &log)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(v["ok"], true);
+    assert_eq!(v["mode"], "terminal");
+    let records = v["records"].as_array().unwrap();
+    assert_eq!(records.len(), 4);
+    assert_eq!(records[0]["id"], 1);
+    assert_eq!(records[3]["command"], "echo command number 4");
+
+    let _ = std::fs::remove_file(&log);
+}
+
+#[test]
+fn show_command_prints_stdout_and_stderr() {
+    let prefix = temp_prefix("show-command");
+    let log = prefix.with_extension("jsonl");
+    std::fs::write(
+        &log,
+        concat!(
+            r#"{"id":1,"command":"cargo test","command_name":"cargo","exit_code":101,"cwd":"/tmp/project","stdout":"test result: FAILED","stderr":"assertion failed","interactive":false,"started_at":"2026-12-24T10:00:00Z"}"#,
+            "\n",
+            r#"{"id":2,"command":"less README.md","command_name":"less","exit_code":0,"cwd":"/tmp/project","stdout":null,"stderr":null,"interactive":true,"started_at":"2026-12-24T10:01:00Z"}"#,
+            "\n",
+        ),
+    )
+    .unwrap();
+
+    let out = Command::new(bin())
+        .args(["--show-command", "1"])
+        .env("BASH_AI_TERMINAL_LOG", &log)
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(text.contains("--- stdout ---\ntest result: FAILED"));
+    assert!(text.contains("--- stderr ---\nassertion failed"));
+    assert!(text.contains("exit_code: 101"));
+
+    let out = Command::new(bin())
+        .args(["--show-command", "2", "--format", "json"])
+        .env("BASH_AI_TERMINAL_LOG", &log)
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(v["records"][0]["id"], 2);
+    assert_eq!(v["records"][0]["interactive"], true);
+    assert!(v["records"][0]["stdout"].is_null());
+    assert!(String::from_utf8_lossy(&out.stdout).contains("(none)"));
+
+    let out = Command::new(bin())
+        .args(["--show-command", "99"])
+        .env("BASH_AI_TERMINAL_LOG", &log)
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert!(String::from_utf8_lossy(&out.stdout).contains("Command 99 not found."));
+    let _ = std::fs::remove_file(&log);
 }

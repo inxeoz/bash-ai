@@ -45,12 +45,18 @@ test_hook_records_status() {
 
 test_init_installs_hook_once() {
     local old_pc="${PROMPT_COMMAND:-}"
+    local old_hints="${BASH_AI_HINTS:-}"
     PROMPT_COMMAND=""
+    unset BASH_AI_HINTS
+    _bash_ai_observe_init
+    assert_equals "$PROMPT_COMMAND" ""
+    export BASH_AI_HINTS="errors"
     _bash_ai_observe_init
     assert_contains "$PROMPT_COMMAND" "_bash_ai_observe_hook"
     _bash_ai_observe_init
     [[ "$(printf '%s' "$PROMPT_COMMAND" | grep -c '_bash_ai_observe_hook')" -eq 1 ]] || return 1
     PROMPT_COMMAND="$old_pc"
+    if [[ -z "$old_hints" ]]; then unset BASH_AI_HINTS; else BASH_AI_HINTS="$old_hints"; fi
 }
 
 test_hook_skips_repeated_failure() {

@@ -22,8 +22,8 @@ _bash_ai_teach_depth_cycle() {
 }
 
 _bash_ai_hints_level() {
-    case "${BASH_AI_HINTS:-errors}" in
-        off|errors|ambient) printf '%s' "${BASH_AI_HINTS:-errors}" ;;
+    case "${BASH_AI_HINTS:-off}" in
+        off|errors|ambient) printf '%s' "${BASH_AI_HINTS:-off}" ;;
         *) printf 'errors' ;;
     esac
 }

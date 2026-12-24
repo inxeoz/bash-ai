@@ -314,7 +314,7 @@ _bash_ai_precmd() {
     _BASH_AI_LAST_STATUS="$code"
     local key="$cmd|$code"
     if (( code != 0 )) && [[ -n "$cmd" ]] && \
-       [[ "${BASH_AI_HINTS:-errors}" == "errors" ]] && \
+       [[ "${BASH_AI_HINTS:-off}" == "errors" ]] && \
        [[ "$key" != "${_BASH_AI_DEBRIEF_LAST_KEY:-}" ]] && \
        [[ -z "${_BASH_AI_IN_DEBRIEF:-}" ]]; then
         _BASH_AI_DEBRIEF_LAST_KEY="$key"
@@ -356,6 +356,6 @@ if [[ "${BASH_AI_TERMINAL_RECORD:-1}" != "0" ]]; then
     preexec_functions=(${preexec_functions[@]:#_bash_ai_terminal_preexec} _bash_ai_terminal_preexec)
     precmd_functions=(${precmd_functions[@]:#_bash_ai_terminal_precmd} _bash_ai_terminal_precmd)
 fi
-if [[ "${BASH_AI_HINTS:-errors}" != "off" ]]; then
+if [[ "${BASH_AI_HINTS:-off}" != "off" ]]; then
     precmd_functions=(${precmd_functions[@]:#_bash_ai_precmd} _bash_ai_precmd)
 fi

@@ -156,6 +156,77 @@ pub fn context(config: &Config) -> Option<String> {
     Some(redact(out.trim_end()))
 }
 
+/// Select up to `limit` most recent records and return the count left out.
+pub fn select(records: &[CommandRecord], limit: usize) -> (&[CommandRecord], usize) {
+    let take = limit.min(records.len());
+    let start = records.len() - take;
+    (&records[start..], start)
+}
+
+fn fit_cell(text: &str, width: usize) -> String {
+    let flat: String = text
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    let flat = flat.split_whitespace().collect::<Vec<_>>().join(" ");
+    let chars: Vec<char> = flat.chars().collect();
+    if chars.len() <= width {
+        let mut out: String = chars.into_iter().collect();
+        out.push_str(&" ".repeat(width - out.chars().count()));
+        return out;
+    }
+    let keep = width.saturating_sub(3);
+    let mut out: String = chars[..keep].into_iter().collect();
+    out.push_str("...");
+    out
+}
+
+/// Render terminal records as a compact table with `...` for long values.
+pub fn format_table(records: &[CommandRecord]) -> String {
+    const COLS: [(&str, usize); 9] = [
+        ("ID", 5),
+        ("EXIT", 5),
+        ("PROGRAM", 12),
+        ("COMMAND", 40),
+        ("CWD", 22),
+        ("STDOUT", 16),
+        ("STDERR", 16),
+        ("TTY", 3),
+        ("STARTED", 20),
+    ];
+    if records.is_empty() {
+        return "No terminal records found.".to_string();
+    }
+    let header = COLS
+        .iter()
+        .map(|(name, width)| fit_cell(name, *width))
+        .collect::<Vec<_>>()
+        .join(" | ");
+    let sep = COLS
+        .iter()
+        .map(|(_, width)| "-".repeat(*width))
+        .collect::<Vec<_>>()
+        .join("-+-");
+    let mut out = format!("{header}\n{sep}");
+    for r in records {
+        let stdout = r.stdout.as_deref().unwrap_or("-");
+        let stderr = r.stderr.as_deref().unwrap_or("-");
+        let cols = [
+            fit_cell(&r.id.to_string(), 5),
+            fit_cell(&r.exit_code.to_string(), 5),
+            fit_cell(&r.command_name, 12),
+            fit_cell(&r.command, 40),
+            fit_cell(&r.cwd, 22),
+            fit_cell(stdout, 16),
+            fit_cell(stderr, 16),
+            fit_cell(if r.interactive { "yes" } else { "no" }, 3),
+            fit_cell(&r.started_at, 20),
+        ];
+        out.push_str(&format!("\n{}", cols.join(" | ")));
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -255,6 +326,31 @@ mod tests {
         let _ = std::fs::remove_file(&config.terminal_log);
     }
 
+
+    #[test]
+    fn table_renders_and_truncates() {
+        let config = test_config("table");
+        append(&config, &record("less README.md", None, None, true)).unwrap();
+        append(
+            &config,
+            &record("echo this is a very long command line that must be cut", Some("some output"), None, false),
+        )
+        .unwrap();
+        let records = load(&config);
+        let (shown, hidden) = select(&records, 1);
+        assert_eq!(hidden, 1);
+        let table = format_table(shown);
+        assert!(table.contains("ID"));
+        assert!(table.contains("EXIT"));
+        assert!(table.contains("..."));
+        assert!(!table.contains("must be cut"));
+        let (shown, hidden) = select(&records, 10);
+        assert_eq!(hidden, 0);
+        let all = format_table(shown);
+        assert!(all.contains(" | yes | "));
+        assert_eq!(all.lines().count(), 4);
+        let _ = std::fs::remove_file(&config.terminal_log);
+    }
     #[test]
     fn truncate_bytes_respects_utf8() {
         assert_eq!(truncate_bytes("ééé", 3), "é");

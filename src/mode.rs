@@ -67,6 +67,65 @@ pub fn run(cli: &Cli, config: &Config) -> Result<Outcome> {
             };
             return Ok(out);
         }
+        OpMode::Terminal => {
+            if let Some(id) = cli.show_command {
+                let record = terminal::load(config).into_iter().find(|r| r.id == id);
+                let text = match &record {
+                    Some(r) => {
+                        let output_text = |value: Option<&str>| match value {
+                            None => "(none)".to_string(),
+                            Some(s) if s.is_empty() => "(no captured output)".to_string(),
+                            Some(s) => redact(s),
+                        };
+                        let stdout = output_text(r.stdout.as_deref());
+                        let stderr = output_text(r.stderr.as_deref());
+                        format!(
+                            "#{} {}\ncommand: {}\nexit_code: {}\ncwd: {}\ninteractive: {}\nstarted_at: {}\n--- stdout ---\n{}\n--- stderr ---\n{}",
+                            r.id,
+                            redact(&r.command_name),
+                            redact(&r.command),
+                            r.exit_code,
+                            redact(&r.cwd),
+                            r.interactive,
+                            r.started_at,
+                            stdout,
+                            stderr
+                        )
+                    }
+                    None => format!("Command {id} not found."),
+                };
+                let out = Outcome {
+                    ok: true,
+                    mode: "terminal".into(),
+                    output: Some(text),
+                    records: record.map(|r| vec![r]),
+                    ..Default::default()
+                };
+                return Ok(out);
+            }
+            let all = terminal::load(config);
+            let limit = match cli.limit {
+                Some(0) => all.len().min(1000),
+                Some(n) => n.min(1000),
+                None => config.terminal_context_commands.max(1),
+            };
+            let (shown, hidden) = terminal::select(&all, limit);
+            let mut text = terminal::format_table(shown);
+            if hidden > 0 {
+                text.push_str(&format!(
+                    "\n... ({hidden} more records; use --limit {})",
+                    all.len()
+                ));
+            }
+            let out = Outcome {
+                ok: true,
+                mode: "terminal".into(),
+                output: Some(text),
+                records: Some(shown.to_vec()),
+                ..Default::default()
+            };
+            return Ok(out);
+        }
         OpMode::TerminalRecord => {
             let raw = cli.input_text()?.unwrap_or_default();
             if raw.is_empty() {

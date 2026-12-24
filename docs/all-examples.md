@@ -12,7 +12,7 @@ source ./bash-ai.plugin.bash
 bash-ai --status
 ```
 
-Expected: your provider, `api_key: ***set`, `hints: errors`, `teach depth: 1`, `local docs: 1`.
+Expected: your provider, `api_key: ***set`, `hints: off`, `teach depth: 1`, `local docs: 1`.
 
 Default keys (they work with ble.sh): `Ctrl-G` generate, `Ctrl-F` teach mode, `Alt-o` coach, `Alt-e` explain, `Alt-n` depth.
 
@@ -82,7 +82,7 @@ If you press `Alt-o` on `what is ls`, coaching will read `what` as a program nam
 
 ## 5. Need: A command failed and I want to know why and what to run next
 
-**Way to work:** just run your command. When it fails, `BASH_AI_HINTS=errors` (default) prints a short debrief and stages a fix through the pending queue.
+**Way to work:** just run your command. When it fails, set `BASH_AI_HINTS=errors` to print a short debrief and stage a fix through the pending queue.
 
 ```bash
 $ ls /no-such-path-xyz
@@ -99,7 +99,7 @@ Notes:
 - bash-ai cannot capture stdout or stderr of a command you type directly without intercepting `Enter`. Paste the error on the prompt line to include it.
 - An identical failed command does not repeat the debrief.
 - Automatic debrief stays silent when the provider times out (`BASH_AI_DEBRIEF_TIMEOUT=5`) or fails. Use `Alt-e` or `bash-ai debrief` to retry.
-- Set `BASH_AI_HINTS=off` to disable automatic debriefs. Manual `Alt-e` and `bash-ai debrief` still work.
+- Hints are off by default. Manual `Alt-e` and `bash-ai debrief` still work.
 
 ---
 
@@ -373,7 +373,7 @@ rm -f "$BASH_AI_BRIEF_FILE" "$BASH_AI_PENDING_FILE" "$BASH_AI_CONVERSATION_FILE"
 | `ble.sh (bind): missing option argument for -x` | Ran `bind -x \| grep` | Use `declare -p \| grep -o "EDIT_COMMAND '_bash_ai_[a-z_]*'"`. |
 | `bash-ai: Warning: key binding for ... failed` | Key invalid under ble.sh | Set another `BASH_AI_*_KEY` before sourcing. |
 | Repeated debrief output | Older installed clone loaded first | Reload the updated plugin or copy updated `lib-bash/*.bash` into `~/.config/bash-ai/lib-bash/`. |
-| No automatic debrief | `BASH_AI_HINTS=off`, or provider timed out | Use `BASH_AI_HINTS=errors`, or press `Alt-e` / run `bash-ai debrief`. |
+| No automatic debrief | Hints are off by default, or provider timed out | Set `BASH_AI_HINTS=errors`, or press `Alt-e` / run `bash-ai debrief`. |
 | `what is ls` explained as a shell command | Used `Alt-o` for a question | Use `Ctrl-F` for questions; `Alt-o` explains literal commands. |
 | `Ctrl-F` reply is too short | `BASH_AI_TEACH_LEVEL=1` | Press `Alt-n` or set `BASH_AI_TEACH_LEVEL=3`. |
 | `bash-ai note ...` generated a command | Manual harness not loaded | Run `scripts/run-examples.sh`, or run the harness block in section 10 first. |

@@ -63,7 +63,7 @@ _bash_ai_observe_should_debrief() {
     local status="$1" cmd="$2" key="$2|$1"
     (( status != 0 )) || return 1
     [[ -n "$cmd" ]] || return 1
-    [[ "${BASH_AI_HINTS:-errors}" == "errors" ]] || return 1
+    [[ "${BASH_AI_HINTS:-off}" == "errors" ]] || return 1
     [[ "$key" != "${_BASH_AI_DEBRIEF_LAST_KEY:-}" ]] || return 1
     [[ -z "${_BASH_AI_IN_DEBRIEF:-}" ]] || return 1
     declare -F _bash_ai_teach_debrief >/dev/null 2>&1
@@ -80,7 +80,7 @@ _bash_ai_observe_summary() {
 }
 
 _bash_ai_observe_init() {
-    if [[ "${BASH_AI_HINTS:-errors}" != "off" ]] && \
+    if [[ "${BASH_AI_HINTS:-off}" != "off" ]] && \
        [[ "$PROMPT_COMMAND" != *"_bash_ai_observe_hook"* ]]; then
         PROMPT_COMMAND="_bash_ai_observe_hook${PROMPT_COMMAND:+;$PROMPT_COMMAND}"
     fi

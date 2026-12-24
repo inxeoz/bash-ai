@@ -28,7 +28,13 @@ fn main() {
             e.exit();
         }
     };
-    if cli.mode.is_none() && cli.query.is_empty() && !cli.version && !cli.status {
+    if cli.mode.is_none()
+        && cli.query.is_empty()
+        && !cli.version
+        && !cli.status
+        && !cli.show_current_terminal_structure
+        && cli.show_command.is_none()
+    {
         let _ = Cli::command().print_help();
         println!();
         std::process::exit(1);

@@ -18,6 +18,8 @@ pub struct Outcome {
     pub rendered: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub warning: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub records: Option<Vec<crate::terminal::CommandRecord>>,
 }
 
 impl Outcome {

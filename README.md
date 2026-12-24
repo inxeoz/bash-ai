@@ -48,6 +48,8 @@ bash-ai --mode coach --input "ls -la"                # 3-line coaching
 bash-ai --mode explain --input "ls -la" --depth 2    # depth 1 / 2 / 3
 bash-ai --mode debrief --last-command "ls /nope" --exit-code 2
 bash-ai --mode assistant --input "why did tests fail" --stage --format json
+bash-ai --show-current-terminal-structure [--limit 20]
+bash-ai --show-command 65                             # full record with stdout and stderr
 bash-ai --mode status | --version | --help
 bash-ai --mode note "text" | brief | forget | reset | depth
 bash-ai --stage "query"                             # stage to pending file
@@ -56,22 +58,44 @@ bash-ai --format json "query"                        # machine-readable glue
 ```
 
 `--format json` returns `ok`, `mode`, `output`, `risky`, `risk_reason`, `fix`,
-`staged`, `rendered`, and `warning`. Shell adapters use it to show risk warnings,
-render Markdown, and stage fixes.
+`staged`, `rendered`, `warning`, and `records`. Shell adapters use it to show risk
+warnings, render Markdown, and stage fixes.
+
+`--show-current-terminal-structure` (alias `--show-current-terminal-structre`)
+prints the terminal log as a table. It shows the last 8 records by default
+(`BASH_AI_TERMINAL_CONTEXT_COMMANDS`). Long cells and extra rows end with `...`.
+Use `--limit N` for more rows, or `--limit 0` for all records. With
+`--format json`, the `records` array holds the full structured records.
+`--show-command ID` prints one record with its full `stdout` and `stderr`.
+Nushell hooks record command metadata only. To print output and save it in a
+Nushell terminal record, run `bash-ai-capture <command> [args...]`:
+
+```nu
+bash-ai-capture "ls -la"
+bash-ai-capture "echo out; echo err >&2"
+^$env.BASH_AI_BIN --show-current-terminal-structure
+^$env.BASH_AI_BIN --show-command <ID>
+```
+
+`bash-ai-capture` runs the quoted command through `sh -c`, prints its output,
+and saves stdout and stderr in one terminal record. Bash records capture stdout
+and stderr for every command automatically.
 
 ### Shell bindings
 
 Each adapter in `shells/` is thin glue around the binary:
 
-- **bash:** source `shells/bash-ai.plugin.bash` from `~/.bashrc`. Keys:
-  `Ctrl-G`, `Ctrl-F`, `Ctrl-K`, `Alt-o`, `Alt-e`, `Alt-n`. Works with `ble.sh`.
-- **zsh:** source `shells/bash-ai.plugin.zsh` from `~/.zshrc`. ZLE widgets
-  use `BUFFER`/`CURSOR`, `preexec`/`precmd` hooks for terminal records, and
-  `precmd_functions` for debriefs.
-- **Nushell:** in `config.nu`, run
+- **Nushell (default):** in `config.nu`, run
   `use /path/to/bash-ai/shells/bash-ai.nu *; bash-ai setup`.
   Keybindings call `commandline edit`; `pre_prompt` and `pre_execution` hooks
-  record command metadata and run debriefs.
+  record command metadata and run debriefs. Call the raw binary with
+  `^$env.BASH_AI_BIN` because the module defines `bash-ai`.
+- **bash (optional):** source `shells/bash-ai.plugin.bash` from `~/.bashrc`.
+  Keys: `Ctrl-G`, `Ctrl-F`, `Ctrl-K`, `Alt-o`, `Alt-e`, `Alt-n`. Works with
+  `ble.sh`. Bash captures stdout and stderr for terminal records.
+- **zsh (optional):** source `shells/bash-ai.plugin.zsh` from `~/.zshrc`. ZLE
+  widgets use `BUFFER`/`CURSOR`, `preexec`/`precmd` hooks for terminal records,
+  and `precmd_functions` for debriefs.
 
 Set `BASH_AI_BIN` when `bash-ai` is not in `PATH`.
 
@@ -89,7 +113,7 @@ remains in the repo for comparison and for the existing bash test suite.
 | `scripts/run-tests-bash.sh`, `scripts/run-examples.sh` | Bash test runner and offline self-check |
 | `bash-ai.plugin.bash`, `lib-bash/` | Legacy bash implementation |
 | `test/rust/`, `test/bash/` | Rust integration tests and bash unit tests |
-| `docs/` | ADRs, [Configuration](docs/configuration.md), [Examples](docs/all-examples.md), [Glossary](docs/GLOSSARY.md) |
+| `docs/` | ADRs, [Configuration](docs/configuration.md), [Examples](docs/all-examples.md), [Glossary](docs/GLOSSARY.md), [AI-enabled terminal](docs/ai-enabled-terminal.md) |
 
 ## Why This Is Different
 
@@ -119,25 +143,40 @@ It is also small by design: bash plus `curl` and `perl`, no Node runtime, no Pyt
    bash-ai --status
    ```
 
-Expected: your provider, `api_key: ***set`, `hints: errors`, `teach depth: 1`, and `local docs: 1`.
+Expected: your provider, `api_key: ***set`, `hints: off`, `teach depth: 1`, and `local docs: 1`.
 
 ### Manual setup
 
-Add this block to `~/.bashrc` before any `source` of the plugin:
+Add this block to `~/.config/nushell/config.nu`:
 
-```bash
-export BASH_AI_PROVIDER="groq"
-export GROQ_API_KEY="gsk-..."
-export BASH_AI_GROQ_REASONING_EFFORT="low"
-alias ,,='bash-ai '
-source ~/path/to/bash-ai.plugin.bash
+```nu
+$env.BASH_AI_BIN = "/home/you/.config/bash-ai/bin/bash-ai"
+$env.BASH_AI_PROVIDER = "groq"
+$env.GROQ_API_KEY = "gsk-..."
+$env.BASH_AI_GROQ_REASONING_EFFORT = "low"
+use "/home/you/.config/bash-ai/shells/bash-ai.nu" *
+bash-ai setup
 ```
 
-`bash-ai` reads plain env vars, so `~/.bashrc` is the config. See [Configuration](docs/configuration.md) for Nushell, systemd `environment.d`, and the full variable list. Keep API keys out of public dotfiles.
+Restart Nushell. See [Configuration](docs/configuration.md) for bash, zsh,
+systemd `environment.d`, and the full variable list. Keep API keys out of
+public dotfiles.
+
+For bash, add this block to `~/.bashrc` before any `source` of the legacy
+plugin:
+
+```bash
+export BASH_AI_BIN="$HOME/.config/bash-ai/bin/bash-ai"
+export BASH_AI_PROVIDER="groq"
+export GROQ_API_KEY="gsk-..."
+alias ,,='bash-ai '
+source ~/path/to/shells/bash-ai.plugin.bash
+```
 
 ### Quick start
 
-After `source ~/.bashrc`, try these in order:
+After `bash-ai setup` in Nushell, try these in order. Use `^$env.BASH_AI_BIN`
+instead of `bash-ai` for direct binary calls:
 
 1. Type `show top 5 largest files here`, press `Ctrl-G`. Review the command, then press `Enter`.
 2. Type `ls -la`, press `Alt-o`. Coaching prints three plain lines and leaves the line unchanged.
@@ -238,7 +277,7 @@ bash-ai never runs a command for you. You press `Enter` for every command. The h
 | `bash-ai brief` | Show the session brief. |
 | `bash-ai forget` | Clear the session brief. |
 
-**Debrief:** when `BASH_AI_HINTS=errors` (default), a failed command prints a short cause. Secrets in the command and notes are masked before the API call. The fix appears as text and goes into the pending queue. Press `Ctrl-G` on an empty line to insert it.
+**Debrief:** hints are off by default. Set `BASH_AI_HINTS=errors` to print a short cause after a failed command. Secrets in the command and notes are masked before the API call. The fix appears as text and goes into the pending queue. Press `Ctrl-G` on an empty line to insert it.
 
 bash-ai cannot capture the stdout or stderr of a command you type directly without intercepting `Enter`. To include an error message in the debrief, paste it on the prompt line and press `Alt-e`.
 

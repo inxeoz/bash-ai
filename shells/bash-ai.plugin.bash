@@ -155,7 +155,7 @@ _bash_ai_observe_should_debrief() {
     local status="$1" cmd="$2" key="$2|$1"
     (( status != 0 )) || return 1
     [[ -n "$cmd" ]] || return 1
-    [[ "${BASH_AI_HINTS:-errors}" == "errors" ]] || return 1
+    [[ "${BASH_AI_HINTS:-off}" == "errors" ]] || return 1
     [[ "$key" != "${_BASH_AI_DEBRIEF_LAST_KEY:-}" ]] || return 1
     [[ -z "${_BASH_AI_IN_DEBRIEF:-}" ]] || return 1
 }
@@ -437,7 +437,7 @@ _bash_ai_init_widget() {
     if [[ "${BASH_AI_TERMINAL_RECORD:-1}" != "0" ]]; then
         pre="_bash_ai_terminal_precmd"
     fi
-    if [[ "${BASH_AI_HINTS:-errors}" != "off" ]]; then
+    if [[ "${BASH_AI_HINTS:-off}" != "off" ]]; then
         pre="${pre:+${pre};}_bash_ai_observe_hook"
     fi
     if [[ -n "$pre" && "$PROMPT_COMMAND" != *"_bash_ai_terminal_precmd"* ]]; then

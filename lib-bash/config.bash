@@ -73,7 +73,7 @@
 # Migrate the earlier \ed default; Alt-d conflicts with kill-word.
 [[ "$BASH_AI_DEPTH_KEY" == '\ed' ]] && BASH_AI_DEPTH_KEY="\en"
 # off | errors (debrief on a failed command) | ambient (reserved for nudges)
-: ${BASH_AI_HINTS:="errors"}
+: ${BASH_AI_HINTS:="off"}
 : ${BASH_AI_TEACH_LEVEL:=1}          # 1 = hint, 2 = breakdown, 3 = full
 : ${BASH_AI_DEBRIEF_TIMEOUT:=5}      # seconds, applied to the debrief request
 : ${BASH_AI_LOCAL_DOCS:=1}           # 0 disables man/--help/project file grounding

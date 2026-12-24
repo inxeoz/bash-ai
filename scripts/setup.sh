@@ -112,33 +112,39 @@ else
     key_line='export GROQ_API_KEY="gsk-..."  # TODO: paste your key'
 fi
 
+if [[ -n "$api_key" ]]; then
+    nu_key_line="\$env.GROQ_API_KEY = \"$api_key\""
+else
+    nu_key_line='$env.GROQ_API_KEY = "gsk-..."  # TODO: paste your key'
+fi
+
 cat <<EOF
 
-# bash-ai - bash / zsh config
-export BASH_AI_BIN="$CONFIG_DIR/bin/bash-ai"
-export BASH_AI_PROVIDER="groq"
-export BASH_AI_GROQ_REASONING_EFFORT="low"
-$key_line
+# bash-ai - Nushell config (default)
+# Append to ~/.config/nushell/config.nu, then restart Nushell.
+\$env.BASH_AI_BIN = "$CONFIG_DIR/bin/bash-ai"
+\$env.BASH_AI_PROVIDER = "groq"
+\$env.BASH_AI_GROQ_REASONING_EFFORT = "low"
+$nu_key_line
+use "$CONFIG_DIR/shells/bash-ai.nu" *
+bash-ai setup
 
 # Optional extras
-# export BASH_AI_PROMPT_EXTEND="Prefer rg over grep, fd over find, bat over cat."
-# export BASH_AI_HINTS="errors"       # debrief on failed commands
-# export BASH_AI_TEACH_LEVEL="1"      # 1 hint | 2 breakdown | 3 full
-# export BASH_AI_LOCAL_DOCS="1"       # use local --help and man first
+# \$env.BASH_AI_PROMPT_EXTEND = "Prefer rg over grep, fd over find, bat over cat."
+# \$env.BASH_AI_HINTS = "errors"       # debrief on failed commands (off by default)
+# \$env.BASH_AI_TEACH_LEVEL = "1"      # 1 hint | 2 breakdown | 3 full
+# \$env.BASH_AI_LOCAL_DOCS = "1"       # use local --help and man first
+# Note: use ^\$env.BASH_AI_BIN to call the raw binary from Nushell.
 
-### bash: append to ~/.bashrc, then: source ~/.bashrc
-alias ,,='bash-ai '
-source "$CONFIG_DIR/shells/bash-ai.plugin.bash"
+### bash (optional): append to ~/.bashrc, then: source ~/.bashrc
+# export BASH_AI_BIN="$CONFIG_DIR/bin/bash-ai"
+# export BASH_AI_PROVIDER="groq"
+# $key_line
+# alias ,,='bash-ai '
+# source "$CONFIG_DIR/shells/bash-ai.plugin.bash"
 
-### zsh: append to ~/.zshrc, then: source ~/.zshrc
+### zsh (optional): append to ~/.zshrc, then: source ~/.zshrc
 # source "$CONFIG_DIR/shells/bash-ai.plugin.zsh"
-
-### Nushell: append to config.nu, then restart Nushell
-# \$env.BASH_AI_BIN = "$CONFIG_DIR/bin/bash-ai"
-# \$env.BASH_AI_PROVIDER = "groq"
-# \$env.GROQ_API_KEY = "gsk-..."  # TODO: paste your key
-# use "$CONFIG_DIR/shells/bash-ai.nu" *
-# bash-ai setup
 
 EOF
 
@@ -166,12 +172,6 @@ else
     echo "  ✗ binary failed to run"
 fi || true
 
-if bash -c "source \"$CONFIG_DIR/shells/bash-ai.plugin.bash\"" >/dev/null 2>&1; then
-    echo "  ✓ bash adapter loads"
-else
-    echo "  ✗ bash adapter failed to load"
-fi || true
-
 if command -v nu >/dev/null 2>&1; then
     if BASH_AI_BIN="$CONFIG_DIR/bin/bash-ai" nu -c "use \"$CONFIG_DIR/shells/bash-ai.nu\" *" >/dev/null 2>&1; then
         echo "  ✓ Nushell module parses"
@@ -180,9 +180,15 @@ if command -v nu >/dev/null 2>&1; then
     fi
 fi || true
 
+if bash -c "source \"$CONFIG_DIR/shells/bash-ai.plugin.bash\"" >/dev/null 2>&1; then
+    echo "  ✓ bash adapter loads"
+else
+    echo "  ✗ bash adapter failed to load"
+fi || true
+
 [[ -n "$api_key" ]] || echo "  ! no API key given - set GROQ_API_KEY in your shell config"
 
-echo '  next: paste the block into your shell config, then reload it'
-echo '        bash-ai --status              # verify configuration'
-echo '        bash-ai "list files by size"  # Ctrl-G inserts it'
+echo '  next: paste the Nushell block into config.nu, then restart Nushell'
+echo '        ^$env.BASH_AI_BIN --status              # verify configuration'
+echo '        type a request, press Ctrl-K, then Ctrl-G on an empty line'
 echo '        see docs/all-examples.md for step-by-step tests'
