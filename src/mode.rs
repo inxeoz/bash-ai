@@ -205,25 +205,44 @@ pub fn run(cli: &Cli, config: &Config) -> Result<Outcome> {
                 ));
             }
             let mut search_query = query.clone();
-            if let Some(last) = conversation::last_question(config) {
-                if last != query {
-                    search_query = format!("{last} {query}");
+            if is_short_followup(&query) {
+                if let Some(last) = conversation::last_question(config) {
+                    if last != query {
+                        search_query = format!("{last} {query}");
+                    }
                 }
             }
             let mut user = query.clone();
+            let mut web_results: Option<String> = None;
             if backend != "gemini" {
                 if let Some(web) = search::web_search(config, &resolved, &search_query, &backend) {
-                    user.push_str("\n\n");
-                    user.push_str(&web);
+                    let source = web
+                        .lines()
+                        .next()
+                        .and_then(|line| line.split_once('('))
+                        .and_then(|(_, rest)| rest.split_once(')'))
+                        .map(|(name, _)| name.to_ascii_lowercase())
+                        .unwrap_or_else(|| backend.to_string());
+                    eprintln!("\nbash-ai: Web search: {source}");
+                    web_results = Some(web);
+                } else if backend != "off" {
+                    eprintln!("\nbash-ai: Web search failed ({backend}); using local docs only");
                 }
             }
-            if let Some(conv) = conversation::context(config) {
-                user.push_str("\n\n");
-                user.push_str(&conv);
+            let followup = is_short_followup(&query);
+            if web_results.is_none() || followup {
+                if let Some(conv) = conversation::context(config) {
+                    user.push_str("\n\n");
+                    user.push_str(&conv);
+                }
             }
             if let Some(b) = brief_ctx {
                 user.push_str("\n\n");
                 user.push_str(&b);
+            }
+            if let Some(web) = web_results {
+                user.push_str("\n\n");
+                user.push_str(&web);
             }
             let answer = provider::query(config, &resolved, &req(user))?;
             conversation::append(config, &query, &answer)?;
@@ -241,7 +260,7 @@ pub fn run(cli: &Cli, config: &Config) -> Result<Outcome> {
                 ));
             }
             let mut cache = DocsCache::default();
-            local_docs_into(config, &line, &mut cache);
+            local_docs_into(config, shell, &line, &mut cache);
             let mut q = "Explain this shell command in at most three short plain lines. State any risky effect. Do not use markdown.\n\nCommand: ".to_string();
             q.push_str(&line);
             if !cache.value.is_empty() {
@@ -275,7 +294,7 @@ pub fn run(cli: &Cli, config: &Config) -> Result<Outcome> {
             }
             let level = config.teach_level();
             let mut cache = DocsCache::default();
-            local_docs_into(config, &line, &mut cache);
+            local_docs_into(config, shell, &line, &mut cache);
             let mut q = format!(
                 "Explain this shell command at depth {level}. Depth 1 gives the exact command and a short note. Depth 2 breaks down flags and states one caveat. Depth 3 gives a full example and local man references.\n\nCommand: {line}"
             );
@@ -319,7 +338,7 @@ pub fn run(cli: &Cli, config: &Config) -> Result<Outcome> {
                 q.push_str(&format!("\nError output or notes from developer: {e}"));
             }
             let mut cache = DocsCache::default();
-            local_docs_into(config, &last, &mut cache);
+            local_docs_into(config, shell, &last, &mut cache);
             if !cache.value.is_empty() {
                 q.push_str("\n\n");
                 q.push_str(&cache.value);
@@ -359,6 +378,47 @@ pub fn run(cli: &Cli, config: &Config) -> Result<Outcome> {
         }
         _ => Ok(Outcome::success("status", config.status_text(None))),
     }
+}
+
+/// True when a short query depends on the previous question for context.
+fn is_short_followup(query: &str) -> bool {
+    let words: Vec<&str> = query.split_whitespace().collect();
+    if words.is_empty() || words.len() > 5 {
+        return false;
+    }
+    let first = words[0]
+        .trim_matches(|c: char| !c.is_alphanumeric())
+        .to_ascii_lowercase();
+    let lower = query.to_ascii_lowercase();
+    if lower.starts_with("what about ") || lower.starts_with("how about ") {
+        return true;
+    }
+    if words.len() > 2
+        && matches!(
+            first.as_str(),
+            "what"
+                | "who"
+                | "when"
+                | "where"
+                | "why"
+                | "how"
+                | "which"
+                | "is"
+                | "are"
+                | "does"
+                | "do"
+                | "can"
+                | "should"
+                | "tell"
+                | "explain"
+                | "show"
+                | "find"
+                | "list"
+        )
+    {
+        return false;
+    }
+    true
 }
 
 const MAX_TOOL_TURNS: usize = 20;
@@ -766,6 +826,16 @@ mod tests {
         let _ = std::fs::remove_file(&config.terminal_log);
         let _ = std::fs::remove_file(&config.pending_file);
         config
+    }
+
+    #[test]
+    fn detects_short_followups() {
+        assert!(is_short_followup("why?"));
+        assert!(is_short_followup("and then?"));
+        assert!(is_short_followup("what about zsh"));
+        assert!(!is_short_followup("who is inxeoz"));
+        assert!(!is_short_followup("what is the latest nushell version"));
+        assert!(!is_short_followup("how do I install nushell"));
     }
 
     #[test]

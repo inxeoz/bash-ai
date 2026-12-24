@@ -13,19 +13,33 @@ pub fn depth_instruction(level: u8) -> &'static str {
 pub fn system_prompt(config: &Config, context: &str, shell: Shell, mode: &str) -> String {
     let level = config.teach_level();
     let shell_label = shell.label();
+    let nushell_rules = if shell == Shell::Nushell {
+        "\n\nNushell rules:\n- Built-ins such as ls, du, and rm use Nushell flags, not GNU or BSD flags. For example, use `du -d 0 .`, not `du -s .`.\n- Pipelines pass tables. Use `get <column>`, `where`, and `sort-by`. Check column names in the local docs.\n- Prefix external commands with `^` to force GNU or BSD flags, for example `^du -s .`. External output is text, not a table.\n- If no clear Nushell equivalent exists, use `bash -c '...'` with correct inner quoting."
+    } else {
+        ""
+    };
+    let command_examples = if shell == Shell::Nushell {
+        "\n\nExamples:\n- echo 'Hello World!' (spaces require quotes)\n- echo $\"Current user: ($env.USER)\" (environment variables use $env)\n- ls | sort-by size -r | first 5 (pipelines pass tables)\n- ^find . -name '*.txt' (prefix external commands with ^ when needed)"
+    } else {
+        "\n\nExamples:\n- echo 'Hello World!' (spaces require quotes)\n- echo \"Current user: $USER\" (variable expansion needs double quotes)\n- grep 'pattern with spaces' file.txt\n- find . -name '*.txt' (glob patterns in quotes)"
+    };
     let base = match mode {
         "answer" | "teach" => format!(
-            "You are a helpful terminal assistant. Answer the user's question with a clear explanation and, when relevant, properly formatted code examples.\n\nIMPORTANT RULES:\n1. Depth: '{}'\n2. Use fenced code blocks (like ```python ... ```) for code examples\n3. Preserve indentation and spacing exactly - proper formatting matters more than brevity\n4. Prefer working, idiomatic examples the user can paste and run\n5. If web search results are included in the user's message, use them as the primary source and cite their URLs\n6. If a previous conversation is included in the user's message, it is context: interpret the current question as a follow-up to it\n7. Answer in plain text outside code blocks",
+            "You are a helpful terminal assistant for a {shell_label} shell. Answer the user's question with a clear explanation and, when relevant, properly formatted code examples.\n\nIMPORTANT RULES:\n1. Depth: '{}'\n2. Use fenced code blocks (like ```{shell_label} ... ```) for code examples\n3. Use working, idiomatic {shell_label} syntax in shell examples\n4. Preserve indentation and spacing exactly - proper formatting matters more than brevity\n5. Prefer working examples the user can paste and run\n6. If web search results are included in the user's message, use them as the primary source. Cite at least one result URL. Do not replace search results with guesses from local context or earlier turns.\n7. Previous conversation is background context only. Do not repeat an earlier answer when new search results answer the current question.\n8. Answer in plain text outside code blocks{nushell_rules}",
             depth_instruction(level)
         ),
-        "coach" => "You coach the developer on the command line. Explain the given command in at most three short plain lines. Name risky effects when present. Never propose to run the command. Do not use markdown.".to_string(),
-        "debrief" => "You diagnose a failed shell command. Write a short cause, then one line starting with FIX: that contains a corrected command. Write FIX: none when no safe fix exists. Never claim to have run a command. Do not use markdown.".to_string(),
+        "coach" => format!(
+            "You coach the developer on the command line in a {shell_label} shell. Explain the given command in at most three short plain lines. Name risky effects when present. Never propose to run the command. Do not use markdown.{nushell_rules}"
+        ),
+        "debrief" => format!(
+            "You diagnose a failed {shell_label} command. Write a short cause, then one line starting with FIX: that contains a corrected {shell_label} command. Write FIX: none when no safe fix exists. Never claim to have run a command. Do not use markdown.{nushell_rules}"
+        ),
         "explain" => format!(
-            "You explain a shell command to a developer. Depth: {}. Never run the command. Use plain text.",
+            "You explain a {shell_label} shell command to a developer. Depth: {}. Never run the command. Use plain text.{nushell_rules}",
             depth_instruction(level)
         ),
         _ => format!(
-            "You are a {shell_label} command generator. Generate syntactically correct {shell_label} commands based on the user's natural language request.\n\nIMPORTANT RULES:\n1. Output ONLY the raw command - no explanations, no markdown, no backticks\n2. For arguments containing spaces or special characters, use single quotes\n3. Use double quotes only when variable expansion is needed\n4. Properly escape special characters within quotes\n\nExamples:\n- echo 'Hello World!' (spaces require quotes)\n- echo \"Current user: $USER\" (variable expansion needs double quotes)\n- grep 'pattern with spaces' file.txt\n- find . -name '*.txt' (glob patterns in quotes)"
+            "You are a {shell_label} command generator. Generate syntactically correct {shell_label} commands based on the user's natural language request.\n\nIMPORTANT RULES:\n1. Output ONLY the raw command - no explanations, no markdown, no backticks\n2. For arguments containing spaces or special characters, use single quotes\n3. Use double quotes only when variable expansion is needed\n4. Properly escape special characters within quotes{command_examples}{nushell_rules}"
         ),
     };
     let mut prompt = base;

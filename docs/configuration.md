@@ -85,7 +85,7 @@ Only processes launched by the systemd user manager inherit these variables.
 | `BASH_AI_HINTS` | `off` | `off`, `errors`, or `ambient` (reserved). Set `errors` for automatic debriefs. |
 | `BASH_AI_TEACH_LEVEL` | `1` | `1` hint, `2` flag breakdown, `3` full example. |
 | `BASH_AI_LOCAL_DOCS` | `1` | `0` disables `man` / `--help` grounding. |
-| `BASH_AI_SEARCH_BACKEND` | `auto` | `auto`, `gemini`, `ddg`, or `off`. |
+| `BASH_AI_SEARCH_BACKEND` | `auto` | `auto`, `gemini`, `google`, `ddg`, `bing`, or `off`. |
 | `BASH_AI_SEARCH_MAX_RESULTS` | `5` | Maximum web results for answer mode. |
 | `BASH_AI_ANSWER_MAX_TOKENS` | `4096` | Token budget for answer mode. |
 | `BASH_AI_CONVERSATION_TURNS` | `6` | `0` disables follow-up context. |

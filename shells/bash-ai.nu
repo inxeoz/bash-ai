@@ -240,17 +240,69 @@ def ai-print-error [msg: string] {
     print $"\nERROR: ($msg)"
 }
 
-# Direct CLI entry: bash-ai "query", or bash-ai --mode answer "question"
+# Direct CLI entry: bash-ai "query", or bash-ai --mode answer "question".
+# bash-ai never runs a command for you: review the line, then press Enter.
+#
+# Keybindings (installed by `bash-ai setup` in config.nu; active in emacs,
+# vi_insert, and helix_insert modes):
+#
+#   Ctrl-G  Generate a command from the request on the prompt line.
+#           Use when you know the goal but not the exact syntax or flags.
+#             $ show top 5 largest files here   # press Ctrl-G
+#             $ ls -la | sort-by size -r | first 5
+#           On an empty line, inserts the staged command or failure fix instead.
+#
+#   Ctrl-F  Answer a question in place with formatted examples (local docs,
+#           then web search). Use for "what is ...", "how do I ...", and
+#           concept questions, not for generating a single command.
+#             $ what is a Nushell range        # press Ctrl-F -> printed answer
+#
+#   Ctrl-K  Assistant mode: investigate with read-only tools (history,
+#           terminal log, files, git, web), print a Markdown answer, and
+#           stage one suggested command for Ctrl-G on an empty line.
+#           Use when you need context before choosing a command. Set
+#           BASH_AI_ASSISTANT_KEY to remap it and keep readline kill-line.
+#             $ why did the last test fail     # press Ctrl-K, then Ctrl-G
+#
+#   Alt-o   Coach on the current line in at most three plain lines; the line
+#           stays unchanged. Use to check effects and risk before running a
+#           command you already typed.
+#             $ rm -rf ./build                 # press Alt-o
+#
+#   Alt-e   Explain the current command at the current teach depth, or the
+#           staged command when the line is empty (consumes the staged item).
+#           Use for flag breakdowns, caveats, and expanding a debrief.
+#             $ tar -xzf archive.tar.gz        # press Alt-e
+#             $ <pasted error text>            # press Alt-e after a failure
+#
+#   Alt-n   Cycle teach depth 1 -> 2 -> 3 -> 1 (short hint / flags + caveat /
+#           full example + man references). Use before Alt-e or Ctrl-F to
+#           control answer length. Check with `^$env.BASH_AI_BIN --status`.
+#
+# Failed commands: set BASH_AI_HINTS=errors to print a short debrief and stage
+# a fix on failure. Press Ctrl-G on an empty line to insert the fix, read it,
+# then press Enter.
+#
+# Direct examples (call the binary as ^$env.BASH_AI_BIN because `bash-ai`
+# resolves to this module inside Nushell):
+#   bash-ai "show top 5 largest files here"            # generate and stage a command
+#   bash-ai --mode answer "what is a Nushell table"    # teach / web search answer
+#   bash-ai --mode coach --input "rm -rf ./build"      # three-line coaching
+#   bash-ai --mode explain --input "tar -xzf archive.tar.gz" --depth 2
+#   ^$env.BASH_AI_BIN --status                         # provider, hints, teach depth
+#
+# Setup in config.nu:
+#   use /path/to/bash-ai/shells/bash-ai.nu *; bash-ai setup
 export def main [
-    query: string = ""
-    --mode: string = "command"
-    --format: string = "text"
-    --shell: string = "nushell"
-    --input: string
-    --last-command: string
-    --exit-code: int
-    --depth: int
-    --stage
+    query: string = "" # Natural language query or subcommand arguments
+    --mode: string = "command" # Mode: command, answer, coach, explain, debrief, assistant, status
+    --format: string = "text" # Output format: text or json
+    --shell: string = "nushell" # Target shell for generated syntax
+    --input: string # Current prompt line or command text ('-' reads stdin)
+    --last-command: string # Last executed command for debrief
+    --exit-code: int # Exit status of the last command
+    --depth: int # Teach depth: 1, 2, or 3
+    --stage # Atomically stage the result in the pending file
 ]: nothing -> any {
     ai-call $query --mode $mode --format $format --shell $shell --input $input --last-command $last_command --exit-code $exit_code --depth $depth --stage=$stage
 }

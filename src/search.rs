@@ -21,7 +21,7 @@ pub fn backend_string(config: &Config) -> String {
                 "ddg".to_string()
             }
         }
-        "gemini" | "ddg" | "off" => config.search_backend.clone(),
+        "gemini" | "google" | "ddg" | "bing" | "off" => config.search_backend.clone(),
         _ => "ddg".to_string(),
     }
 }
@@ -58,10 +58,17 @@ pub fn web_search_with(
         )
         .ok()
         .or_else(|| scrape_fallback(&http, config, query)),
-        "ddg" => scrape_fallback(&http, config, query),
+        "google" => google(&http, config, query)
+            .or_else(|| {
+                eprintln!("\nbash-ai: Google scrape returned no results; trying fallback");
+                ddg(&http, config, query)
+            })
+            .or_else(|| bing(&http, config, query)),
+        "ddg" => ddg(&http, config, query).or_else(|| bing(&http, config, query)),
+        "bing" => bing(&http, config, query).or_else(|| ddg(&http, config, query)),
         _ => {
             eprintln!(
-                "bash-ai: Warning: Unknown BASH_AI_SEARCH_BACKEND '{}' (use auto, gemini, ddg, or off)",
+                "bash-ai: Warning: Unknown BASH_AI_SEARCH_BACKEND '{}' (use auto, gemini, google, ddg, bing, or off)",
                 backend
             );
             scrape_fallback(&http, config, query)
@@ -111,17 +118,22 @@ fn format_results(header: &str, items: &[(String, String, String)]) -> String {
     out
 }
 
-fn ddg(http: &Http, config: &Config, query: &str) -> Option<String> {
-    let url = "https://html.duckduckgo.com/html/";
-    let params = [
-        ("q", query.to_string()),
-        ("kl", "us-en".to_string()),
-    ];
-    let html = http.get_text(url, &params, Some(UA)).ok()?;
+/// Follow the HTML link served by https://duckduckgo.com/ for non-JavaScript clients.
+fn ddg_html_target(http: &Http, query: &str) -> Option<String> {
+    let entry = http
+        .get_text("https://duckduckgo.com/", &[("q", query.to_string())], Some(UA))
+        .ok()?;
+    let doc = Html::parse_document(&entry);
+    let link_sel = Selector::parse("a[href*='/html/?q=']").ok()?;
+    let href = doc.select(&link_sel).next()?.value().attr("href")?;
+    Some(format!("https://duckduckgo.com{}", href))
+}
+
+fn ddg_parse(html: &str, config: &Config) -> Option<String> {
     if html.is_empty() || html.contains("anomaly") || html.contains("challenge-form") {
         return None;
     }
-    let doc = Html::parse_document(&html);
+    let doc = Html::parse_document(html);
     let result_sel = Selector::parse("div.result").ok()?;
     let title_sel = Selector::parse("a.result__a").ok()?;
     let snip_sel = Selector::parse("a.result__snippet").ok()?;
@@ -147,6 +159,89 @@ fn ddg(http: &Http, config: &Config, query: &str) -> Option<String> {
         return None;
     }
     Some(format_results("Web search results (DuckDuckGo):", &items))
+}
+
+fn ddg(http: &Http, config: &Config, query: &str) -> Option<String> {
+    let mut candidates: Vec<(String, Vec<(&str, String)>)> = Vec::new();
+    if let Some(url) = ddg_html_target(http, query) {
+        candidates.push((url, Vec::new()));
+    }
+    let params = vec![("q", query.to_string()), ("kl", "us-en".to_string())];
+    candidates.push(("https://duckduckgo.com/html/".to_string(), params.clone()));
+    candidates.push(("https://html.duckduckgo.com/html/".to_string(), params));
+    for (url, params) in candidates {
+        if let Ok(html) = http.get_text(&url, &params, Some(UA)) {
+            if let Some(results) = ddg_parse(&html, config) {
+                return Some(results);
+            }
+        }
+    }
+    None
+}
+
+fn google_url(href: &str) -> String {
+    let query = href
+        .strip_prefix("/url?")
+        .or_else(|| href.strip_prefix("https://www.google.com/url?"));
+    if let Some(qs) = query {
+        for (k, v) in url::form_urlencoded::parse(qs.as_bytes()) {
+            if k == "q" || k == "url" {
+                return decode_uddg(&v);
+            }
+        }
+    }
+    href.to_string()
+}
+
+fn google_parse(html: &str, config: &Config) -> Option<String> {
+    if html.contains("enablejs")
+        || html.contains("unusual traffic")
+        || html.contains("captcha")
+    {
+        return None;
+    }
+    let doc = Html::parse_document(html);
+    let anchor_sel = Selector::parse("a[href]").ok()?;
+    let title_sel = Selector::parse("h3").ok()?;
+    let snippet_sel = Selector::parse("div.VwiC3b, span.aCOpRe, div.IsZvec").ok()?;
+    let mut items = Vec::new();
+    for node in doc.select(&anchor_sel) {
+        let Some(title) = node.select(&title_sel).next() else { continue };
+        let title = clean_text(&title.text().collect::<String>());
+        if title.is_empty() {
+            continue;
+        }
+        let href = node.value().attr("href").unwrap_or("");
+        let url = google_url(href);
+        if !url.starts_with("http") {
+            continue;
+        }
+        let snip = node
+            .ancestors()
+            .find_map(|p| scraper::ElementRef::wrap(p)?.select(&snippet_sel).next())
+            .map(|s| clean_text(&s.text().collect::<String>()))
+            .unwrap_or_default();
+        items.push((title, url, snip));
+        if items.len() >= config.search_max_results.max(1) {
+            break;
+        }
+    }
+    if items.is_empty() {
+        return None;
+    }
+    Some(format_results("Web search results (Google):", &items))
+}
+
+fn google(http: &Http, config: &Config, query: &str) -> Option<String> {
+    let params = [
+        ("q", query.to_string()),
+        ("num", config.search_max_results.max(1).to_string()),
+        ("hl", "en".to_string()),
+    ];
+    let html = http
+        .get_text("https://www.google.com/search", &params, Some(UA))
+        .ok()?;
+    google_parse(&html, config)
 }
 
 fn decode_bing_url(href: &str) -> String {
@@ -214,4 +309,29 @@ fn bing(http: &Http, config: &Config, query: &str) -> Option<String> {
         return None;
     }
     Some(format_results("Web search results (Bing):", &items))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_google_result_html() {
+        let config = Config::load();
+        let html = r#"<div class="g"><a href="/url?q=https%3A%2F%2Fwww.nushell.sh%2F&sa=U"><h3>Nushell</h3></a><div class="VwiC3b">A shell for the future.</div></div>"#;
+        let out = google_parse(html, &config).expect("google results");
+        assert!(out.contains("Web search results (Google):"));
+        assert!(out.contains("https://www.nushell.sh/"));
+        assert!(out.contains("A shell for the future."));
+        assert!(google_parse("<html>enablejs</html>", &config).is_none());
+    }
+
+    #[test]
+    fn decodes_google_result_urls() {
+        assert_eq!(
+            google_url("/url?q=https%3A%2F%2Fwww.nushell.sh%2F&sa=U"),
+            "https://www.nushell.sh/"
+        );
+        assert_eq!(google_url("https://example.com/a"), "https://example.com/a");
+    }
 }

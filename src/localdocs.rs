@@ -1,3 +1,4 @@
+use crate::cli::Shell;
 use crate::config::Config;
 use crate::redact::redact;
 use std::io::Read;
@@ -70,7 +71,7 @@ fn run_bounded(args: &[&str], seconds: u64, cap: usize, env: &[(&str, &str)]) ->
     Some(String::from_utf8_lossy(&bytes).into_owned())
 }
 
-pub fn local_docs_into(config: &Config, cmd: &str, cache: &mut DocsCache) {
+pub fn local_docs_into(config: &Config, shell: Shell, cmd: &str, cache: &mut DocsCache) {
     if !config.local_docs {
         cache.value.clear();
         return;
@@ -81,15 +82,25 @@ pub fn local_docs_into(config: &Config, cmd: &str, cache: &mut DocsCache) {
     let cwd = std::env::current_dir()
         .map(|p| p.display().to_string())
         .unwrap_or_default();
-    let key = format!("{cwd}|{prog}");
+    let key = format!("{cwd}|{}|{prog}", shell.label());
     if cache.key == key {
         return;
     }
 
     let mut out = String::new();
-    if let Some(help) = run_bounded(&[&prog, "--help"], 3, 2048, &[]) {
-        if help.len() >= 20 {
-            out = format!("Local docs ({prog} --help):\n{help}");
+    if shell == Shell::Nushell {
+        let nu_cmd = format!("help '{prog}'");
+        if let Some(help) = run_bounded(&["nu", "-c", &nu_cmd], 3, 2048, &[]) {
+            if !help.starts_with("Error:") && help.len() >= 20 {
+                out = format!("Local docs (nu help {prog}):\n{help}");
+            }
+        }
+    }
+    if out.is_empty() {
+        if let Some(help) = run_bounded(&[&prog, "--help"], 3, 2048, &[]) {
+            if help.len() >= 20 {
+                out = format!("Local docs ({prog} --help):\n{help}");
+            }
         }
     }
     if out.is_empty() {
