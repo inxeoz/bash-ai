@@ -167,7 +167,8 @@ export def --env "bash-ai-terminal-precmd" [] {
         return
     }
     let cols = ($entry | columns)
-    let has_exit = ("exit_status" in $cols)
+    let exit_val = ($entry.exit_status?)
+    let has_exit = ($exit_val != null)
     let pending_exit = if $has_exit {
         $code
     } else {
@@ -189,7 +190,7 @@ export def --env "bash-ai-terminal-precmd" [] {
     if ($cmd == "") or ($cmd | str starts-with "#") or ($cmd | str starts-with "_bash_ai_") or ($cmd | str starts-with "bash-ai") or ($cmd | str starts-with "bash-ai-capture") {
         return
     }
-    let exit_code = if $has_exit { ($entry.exit_status | into int) } else { $pending_exit }
+    let exit_code = if $has_exit { ($exit_val | into int) } else { $pending_exit }
     let name = (ai-terminal-program $cmd)
     let interactive = (ai-terminal-interactive $name)
     let cwd = if ("cwd" in $cols) and ($entry.cwd | str length) > 0 { $entry.cwd } else { ($env.BASH_AI_TERMINAL_CWD? | default $env.PWD) }
